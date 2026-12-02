@@ -89,7 +89,7 @@ jobs:
             ffmpeg -loglevel error -y -i /tmp/m$a.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/wav/minshawy_$a.wav || true
           done
           python tools/tajweed/make_cases.py /tmp/cases.json /tmp/wav
-          (cd /tmp/n && npm init -y >/dev/null && npm i -q onnxruntime-node@1.20.1 >/dev/null)
+          (cd /tmp/n && npm init -y >/dev/null && npm i -q onnxruntime-node@1.20.1 --onnxruntime-node-install-cuda=skip >/dev/null)
           NODE_PATH=/tmp/n/node_modules node tools/tajweed/check_cases.js /tmp/cases.json $A/tj $A/tajweed/model-int8.onnx /tmp/wav
 
       - name: بناء ملف التثبيت
