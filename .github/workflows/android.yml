@@ -2,14 +2,14 @@ name: بناء تطبيق أندرويد
 
 on:
   push:
-    branches: [main]
+    branches: [main, tajweed-engine]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: android-build
+  group: android-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,11 +27,19 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: نسخ واجهة التطبيق والمصحف داخل ملف التثبيت
         run: |
           A=android/app/src/main/assets
           mkdir -p $A
-          cp index.html manifest.webmanifest icon-192.png icon-512.png $A/
+          cp index.html tajweed.js manifest.webmanifest icon-192.png icon-512.png $A/
           curl -fsSL --retry 3 -o $A/quran-simple.json https://api.alquran.cloud/v1/quran/quran-simple || rm -f $A/quran-simple.json
           curl -fsSL --retry 3 -o $A/quran-uthmani.json https://api.alquran.cloud/v1/quran/quran-uthmani || rm -f $A/quran-uthmani.json
           python3 - <<'PY'
@@ -46,24 +54,70 @@ jobs:
               if os.path.exists(p): os.remove(p)
           PY
 
+      - name: محرك التجويد (HisnLabs) — النموذج والنطق المتوقع لكل آية
+        run: |
+          set -e
+          A=android/app/src/main/assets
+          pip install -q "quran-transcript==0.7.1" levenshtein || pip install -q quran-transcript levenshtein
+          pip show quran-transcript | head -2
+          python tools/tajweed/build_refs.py $A/tj $A/quran-uthmani.json
+          mkdir -p $A/tajweed
+          curl -fL --retry 3 -o $A/tajweed/model-int8.onnx https://huggingface.co/Hisnlabs/tajweed-v2/resolve/main/onnx/model-int8.onnx
+          test $(stat -c%s $A/tajweed/model-int8.onnx) -gt 20000000
+          cp third_party/hisnlabs/LICENSE $A/tajweed/LICENSE-HisnLabs.txt
+          mkdir -p /tmp/ortw && (cd /tmp/ortw && npm pack -q onnxruntime-web@1.20.1 && tar xzf onnxruntime-web-*.tgz)
+          ls /tmp/ortw/package/dist | grep -E "^ort(\.wasm|-wasm)" || true
+          mkdir -p $A/ort
+          cp /tmp/ortw/package/dist/ort.wasm.min.js /tmp/ortw/package/dist/ort-wasm-simd-threaded.wasm /tmp/ortw/package/dist/ort-wasm-simd-threaded.mjs $A/ort/
+          cp /tmp/ortw/package/LICENSE $A/ort/ 2>/dev/null || true
+          du -sh $A/tj $A/tajweed $A/ort
+
+      - name: اختبار محرك التجويد المنقول مقابل المحرك الأصلي
+        continue-on-error: true
+        run: |
+          A=android/app/src/main/assets
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q onnxruntime numpy faster-whisper
+          mkdir -p third_party/hisnlabs/onnx /tmp/wav /tmp/n
+          cp $A/tajweed/model-int8.onnx third_party/hisnlabs/onnx/
+          for a in 001002 001007 112001 112002 113001 114001; do
+            curl -fsSL --retry 2 -o /tmp/$a.mp3 https://everyayah.com/data/Husary_128kbps/$a.mp3 && \
+            ffmpeg -loglevel error -y -i /tmp/$a.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/wav/husary_$a.wav || true
+          done
+          for a in 001002 112001; do
+            curl -fsSL --retry 2 -o /tmp/m$a.mp3 https://everyayah.com/data/Minshawy_Mujawwad_192kbps/$a.mp3 && \
+            ffmpeg -loglevel error -y -i /tmp/m$a.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/wav/minshawy_$a.wav || true
+          done
+          python tools/tajweed/make_cases.py /tmp/cases.json /tmp/wav
+          (cd /tmp/n && npm init -y >/dev/null && npm i -q onnxruntime-node@1.20.1 >/dev/null)
+          NODE_PATH=/tmp/n/node_modules node tools/tajweed/check_cases.js /tmp/cases.json $A/tj $A/tajweed/model-int8.onnx /tmp/wav
+
       - name: بناء ملف التثبيت
         working-directory: android
         run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: تجهيز الملف
-        run: cp android/app/build/outputs/apk/release/app-release.apk ghared-bil-quran.apk
+      - name: تجهيز الملف ونسخة الموقع الكاملة
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ghared-bil-quran.apk
+          A=android/app/src/main/assets
+          mkdir -p /tmp/web && cp -r $A/. /tmp/web/ && cp sw.js /tmp/web/
+          (cd /tmp/web && zip -qr $GITHUB_WORKSPACE/ghared-web.zip .)
+          ls -la ghared-bil-quran.apk ghared-web.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: ghared-bil-quran-apk
-          path: ghared-bil-quran.apk
+          path: |
+            ghared-bil-quran.apk
+            ghared-web.zip
 
       - name: نشر أحدث نسخة في صفحة الإصدارات
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest ghared-bil-quran.apk \
+          gh release create latest ghared-bil-quran.apk ghared-web.zip \
             --title "غرد بالقرآن — أحدث نسخة" \
-            --notes "نسخة رقم ${{ github.run_number }}. حمّل ملف ghared-bil-quran.apk وثبّته على الموبايل." \
+            --notes "نسخة رقم ${{ github.run_number }}. حمّل ملف ghared-bil-quran.apk وثبّته على الموبايل. ونسخة الموقع الكاملة (مع محرك التجويد) في ghared-web.zip." \
             --target "${{ github.sha }}" --latest

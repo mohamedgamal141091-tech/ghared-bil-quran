@@ -85,7 +85,18 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                return loader.shouldInterceptRequest(r.getUrl());
+                WebResourceResponse res = loader.shouldInterceptRequest(r.getUrl());
+                // محرك التجويد يحتاج أنواعًا صحيحة: وحدة جافاسكربت (mjs) وملف WebAssembly
+                if (res != null) {
+                    String p = r.getUrl().getPath();
+                    if (p != null) {
+                        if (p.endsWith(".mjs") || p.endsWith(".js")) res.setMimeType("text/javascript");
+                        else if (p.endsWith(".wasm")) res.setMimeType("application/wasm");
+                        else if (p.endsWith(".onnx")) res.setMimeType("application/octet-stream");
+                        else if (p.endsWith(".json")) res.setMimeType("application/json");
+                    }
+                }
+                return res;
             }
 
             @Override

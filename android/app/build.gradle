@@ -39,6 +39,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // النموذج وملف WebAssembly يُقرآن أسرع غير مضغوطين
+    androidResources {
+        noCompress 'onnx', 'wasm'
+    }
+
     lint {
         checkReleaseBuilds false
         abortOnError false

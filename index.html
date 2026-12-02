@@ -76,6 +76,7 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
 <nav aria-label="الأقسام">
   <button data-tab="pS" aria-pressed="true">التسميع</button>
   <button data-tab="pM" aria-pressed="false">المصحف المرتل</button>
+  <button data-tab="pJ" aria-pressed="false">مصحح التجويد</button>
   <button data-tab="pH" aria-pressed="false">سجلي ومراجعاتي</button>
   <button data-tab="pT" aria-pressed="false">الإعدادات</button>
   <button data-tab="pG" aria-pressed="false">الدليل والميزات</button>
@@ -203,6 +204,42 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
   </div>
 </section>
 
+<!-- ============ مصحح التجويد ============ -->
+<section id="pJ" hidden>
+  <h2>مصحح التجويد</h2>
+  <div class="card">
+    <p class="mute">اقرأ آية واحدة، فيكتب البرنامج ما سمعه حرفًا حرفًا بالرسم الصوتي للقرآن، ويقارنه بالنطق الصحيح للآية برواية حفص، وينبّهك على كل كلمة فيها خطأ: الحركات (فتحة بدل كسرة مثلًا)، والحروف المبدلة والساقطة والزائدة، والشدة، والمدود وأطوالها، والغنة، والإخفاء، والإقلاب، والإدغام، والقلقلة. يعمل على جهازك دون إنترنت بمحرك HisnLabs Tajweed v2 المفتوح المصدر.</p>
+    <div class="row">
+      <div><label for="jSurah">السورة</label><select id="jSurah"></select></div>
+      <div><label for="jA">رقم الآية</label><input type="number" id="jA" min="1" value="1" inputmode="numeric"></div>
+    </div>
+    <p id="jText" style="font-family:'Amiri Quran','Amiri',serif;font-size:var(--q);line-height:2.1"></p>
+    <div class="ctl">
+      <button id="jRec" class="pri">ابدأ التسجيل</button>
+      <button id="jHear">أسمعني الآية بصوت الحصري</button>
+      <button id="jPrev">الآية السابقة</button>
+      <button id="jNext">الآية التالية</button>
+      <button id="jMe">أسمعني تسجيلي كله</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="jKhafi" checked> نبّهني على اللحن الخفي أيضًا (المدود والغنن والقلقلة والإخفاء والإدغام)</label>
+    <label class="chk"><input type="checkbox" id="jAuto"> انتقل إلى الآية التالية بعد التصحيح</label>
+    <p id="jMsg" class="mute" aria-live="polite"></p>
+    <div id="jOut" aria-live="polite"></div>
+  </div>
+  <div class="card">
+    <h3>كيف يعمل وما حدوده</h3>
+    <ul>
+      <li>اضغط «ابدأ التسجيل» واقرأ الآية كاملة، ويتوقف التسجيل وحده إذا سكتّ ثلاث ثوانٍ، أو اضغط «إنهاء التسجيل». يجوز أن تقف عند علامات الوقف في المصحف، فيحكم البرنامج على الكلمة الموقوف عليها بحكم الوقف.</li>
+      <li>اللحن الجلي (حرف أو حركة أو شدة أو كلمة ساقطة) يُعلَن مع اهتزاز، واللحن الخفي (المدود والغنن...) يُعلَن ملاحظةً.</li>
+      <li>أطوال المدود تُقاس بسرعتك أنت: نصف وسيط مدودك الطبيعية هو «الحركة».</li>
+      <li>يُسقط البرنامج الملاحظة إذا لم يكن النموذج واثقًا مما سمع، فالسكوت عن خطأ أهون من تخطئة قارئ مصيب.</li>
+      <li>النموذج قد يخطئ: نحو ٤ إلى ٩ بالمئة من الكلمات الصحيحة تأتيها ملاحظة. هو وسيلة تدريب ومراجعة، ولا يغني عن الشيخ المقرئ، ولا يصلح لإجازة قارئ.</li>
+      <li>لا يحكم بعدُ على ترقيق الراء وتغليظ اللام وصفات الحروف، ولا على الإشمام والروم.</li>
+      <li>المحرك: نموذج Hisnlabs/tajweed-v2 ومحرك قواعده imam.py (رخصة Apache-2.0)، والنطق المتوقع من مكتبة quran-transcript (رخصة MIT).</li>
+    </ul>
+  </div>
+</section>
+
 <!-- ============ السجل ============ -->
 <section id="pH" hidden>
   <h2>سجلي ومراجعاتي</h2>
@@ -293,7 +330,7 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
     <p>المسافة: إيقاف مؤقت واستئناف · H: تلميح · W: أين أنا · L: أسمعني الآية · R: أعد الآية · N: تخطَّ الآية · B: الآية السابقة · M: علامة مرجعية · Escape: إنهاء. مع NVDA أو JAWS اضغط أولًا مفتاح القارئ مع المسافة للدخول في وضع التركيز.</p>
     <h3>حدود يجب معرفتها</h3>
     <ul>
-      <li>البرنامج يقارن <b>الكلمات</b>، فيكتشف الكلمة الخطأ والساقطة والمبدلة، لكنه لا يحكم على التشكيل الدقيق ولا أحكام التجويد؛ لأن تحويل الكلام إلى نص لا يكتب الحركات.</li>
+      <li>البرنامج يقارن <b>الكلمات</b>، فيكتشف الكلمة الخطأ والساقطة والمبدلة، لكنه لا يحكم على التشكيل الدقيق ولا أحكام التجويد؛ لأن تحويل الكلام إلى نص لا يكتب الحركات. أما الحركات وأحكام التجويد فيحكم عليها قسم «مصحح التجويد» بسماع الصوت نفسه حرفًا حرفًا.</li>
       <li>التعرف على الكلام يعتمد على خدمة المتصفح (جوجل في كروم، وأبل في سفاري)، ويحتاج إنترنت في أغلب الأجهزة.</li>
       <li>الاهتزاز يعمل على أندرويد. على الآيفون لا يسمح سفاري باهتزاز صريح، فيستخدم البرنامج لمسة اهتزاز خفيفة تعمل في iOS 18 فأحدث، مع النغمة والنطق.</li>
       <li>يحتاج الميكروفون أن تفتح الصفحة من رابط https (من موقعك) أو من الجهاز مباشرة على كمبيوتر بمتصفح كروم أو إيدج.</li>
@@ -301,7 +338,7 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
       <li>لتثبيته على أندرويد: افتح الرابط في كروم، ثم اضغط «ثبّت التطبيق على الموبايل» أعلى الصفحة، أو من قائمة كروم اختر «تثبيت التطبيق». على الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</li>
     </ul>
   </div>
-  <h2>الميزات (١١٧ ميزة)</h2>
+  <h2>الميزات (١٢٣ ميزة)</h2>
   <div class="card">
   <h3>الاستماع والمقارنة</h3>
   <ol class="feat" start="1">
@@ -438,12 +475,19 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
     <li>قياس سرعتك مقارنة بسرعة الحصري</li>
     <li>تحديد أوضح موضع اختلاف في الآية تقريبًا بالكلمة</li>
     <li>سماع الموضع بصوت الحصري ثم بصوتك للمقارنة، وسماع الآية كاملة منه ومنك</li>
+    <li>مصحح التجويد: يسمع تلاوتك للآية حرفًا حرفًا ويقارنها بالنطق الصحيح برواية حفص، دون إنترنت (محرك HisnLabs Tajweed v2)</li>
+    <li>كشف أخطاء الحركات (فتحة بدل كسرة أو ضمة) والحروف المبدلة والساقطة والزائدة والشدة والكلمة الساقطة</li>
+    <li>قياس المدود بأنواعها (الطبيعي والمنفصل والمتصل واللازم والعارض واللين والبدل) بالحركات وبسرعتك أنت، والتنبيه على عدم التسوية بين المدود</li>
+    <li>الحكم على الغنة والإخفاء والإقلاب والإدغام بغنة وبغير غنة والقلقلة</li>
+    <li>مراعاة الوقف عند علامات الوقف في المصحف، والحكم على الكلمة الموقوف عليها بحكم الوقف</li>
+    <li>سماع قراءتك لكل كلمة فيها ملاحظة، وقراءة التصحيح بصوت مسموع مع الاهتزاز عند اللحن الجلي</li>
     <li>تثبيت البرنامج تطبيقًا على أندرويد والآيفون بأيقونة، وفتح واجهته دون إنترنت</li>
   </ol>
   </div>
 </section>
 </main>
 
+<script src="tajweed.js"></script>
 <script>
 (()=>{
 'use strict';
@@ -554,6 +598,7 @@ function ready(){
   $('selRub').innerHTML=Array.from({length:240},(_,i)=>`<option value="${i+1}">الحزب ${ar(Math.floor(i/4)+1)} — الربع ${ar(i%4+1)}</option>`).join('');
   OFF=[];let acc=0;for(const su of Q){OFF.push(acc);acc+=su.ay.length}
   $('mSurah').innerHTML=$('selSurah').innerHTML;mSurahChanged();
+  $('jSurah').innerHTML=$('selSurah').innerHTML;jSurahChanged();
   if(DATA.last){$('selSurah').value=DATA.last.s}
   surahChanged(true);renderMarks();selInfo();
 }
@@ -602,10 +647,10 @@ function playAyah(s,a,rc){return new Promise(res=>{const urls=ayahUrls(s,a,rc);l
 /* ---------- التسجيل من الميكروفون ---------- */
 const A16=16000;
 const RA={on:false,ctx:null,st:null,src:null,node:null,ch:[],len:0,ratio:1,acc:0,cnt:0,ph:0,flat:null,hook:null};
-async function recStart(){
+async function recStart(raw){
   if(RA.on)return true;
-  try{RA.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return false}
-  const C=window.AudioContext||window.webkitAudioContext;RA.ctx=new C();try{if(RA.ctx.state==='suspended')await RA.ctx.resume()}catch(e){}
+  try{RA.st=await navigator.mediaDevices.getUserMedia({audio:raw?{echoCancellation:false,noiseSuppression:false,autoGainControl:true}:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return false}
+  const C=window.AudioContext||window.webkitAudioContext;try{RA.ctx=raw?new C({sampleRate:A16}):new C()}catch(e){RA.ctx=new C()}try{if(RA.ctx.state==='suspended')await RA.ctx.resume()}catch(e){}
   RA.src=RA.ctx.createMediaStreamSource(RA.st);RA.node=RA.ctx.createScriptProcessor(4096,1,1);
   RA.ratio=RA.ctx.sampleRate/A16;RA.ch=[];RA.len=0;RA.acc=0;RA.cnt=0;RA.ph=0;RA.flat=null;
   RA.node.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0),out=new Float32Array(Math.ceil(x.length/RA.ratio)+2);let k=0,ss=0;
@@ -690,6 +735,57 @@ async function mcStop(){if(!MC)return;const m=MC;MC=null;const x=recAll().slice(
   $('cmpOut').innerHTML='<p>جارٍ التحليل والمقارنة بتلاوة الحصري…</p>';
   const r=await compareAyah(m.s,m.a,x);$('cmpOut').innerHTML=cmpHTML(r);
   const msg=r.err?r.err:`التقارب مع الحصري ${r.score} بالمئة، ${band(r.score)}.`;sr(msg);if(SET.tts)speak(msg)}
+
+/* ---------- مصحح التجويد (محرك HisnLabs) ---------- */
+const TJ=window.Tajweed||null;
+if(TJ){TJ.CFG.ortBase='ort/';TJ.CFG.model='tajweed/model-int8.onnx';TJ.CFG.refs='tj/';TJ.CFG.phonemes=["ء","ب","ت","ث","ج","ح","خ","د","ذ","ر","ز","س","ش","ص","ض","ط","ظ","ع","غ","ف","ق","ك","ل","م","ن","ه","و","ي","ا","ۦ","ۥ","َ","ُ","ِ","۪","ـ","ٲ","ڇ","ں","۾","ۜ","ؙ"]}
+const J={rec:null,tempo:[],last:null,res:[]};
+function jSurahChanged(){const n=Q[+$('jSurah').value-1].ay.length;$('jA').max=n;$('jA').value=cl(+$('jA').value||1,1,n);jShow()}
+function jRef(){const s=+$('jSurah').value,a=cl(+$('jA').value||1,1,Q[s-1].ay.length);return[s,a]}
+function jShow(){if(!Q)return;const[s,a]=jRef();$('jText').textContent=AY(s,a)[0]}
+function jMove(d){if(J.rec)return;const s=+$('jSurah').value,n=Q[s-1].ay.length;let a=jRef()[1]+d;if(a<1||a>n){const ns=s+(a<1?-1:1);if(ns<1||ns>114)return;$('jSurah').value=ns;jSurahChanged();a=a<1?Q[ns-1].ay.length:1}$('jA').value=a;jShow();$('jOut').innerHTML='';const[S2,A2]=jRef();sr(`${SN(S2)} الآية ${A2}`)}
+async function jEngine(){
+  if(!TJ)throw new Error('محرك التجويد غير موجود في هذه النسخة.');
+  if(TJ.ready())return;
+  await TJ.init(m=>{$('jMsg').textContent=m});
+}
+async function jToggle(){
+  if(J.rec){jStop();return}
+  const[s,a]=jRef();mStop();unlockAudio();if(S&&!S.finished)finish('stop',true);
+  try{await jEngine()}catch(e){$('jMsg').textContent='تعذر تشغيل محرك التجويد: '+(e&&e.message||e)+'. محرك التجويد مضمَّن في تطبيق أندرويد وفي نسخة الموقع الكاملة.';sr($('jMsg').textContent);return}
+  const ok=await recStart(true);if(!ok){$('jMsg').textContent='تعذر فتح الميكروفون. اسمح به من الإعدادات.';sr($('jMsg').textContent);return}
+  J.rec={s,a,noise:[],started:false,last:Date.now(),t0:Date.now()};$('jRec').textContent='إنهاء التسجيل';$('jOut').innerHTML='';
+  $('jMsg').textContent=`يسجّل الآن… اقرأ ${SN(s)} الآية ${ar(a)}`;vib('hint');
+  RA.hook=rms=>{const R=J.rec;if(!R)return;const now=Date.now();if(now-R.t0<600){R.noise.push(rms);return}const fl=R.noise.length?R.noise.reduce((x,y)=>x+y,0)/R.noise.length:0.005,th=Math.max(0.01,fl*3);
+    if(rms>th){R.started=true;R.last=now}else if(R.started&&now-R.last>3000)setTimeout(jStop,0);if(now-R.t0>300000)setTimeout(jStop,0)};
+}
+function jTrim(x){const h=160,n=Math.floor(x.length/h);if(n<10)return{y:x,o:0};const e=new Float32Array(n);let mx=0;for(let f=0;f<n;f++){let q=0;for(let i=0;i<h;i++){const v=x[f*h+i];q+=v*v}e[f]=q/h;if(e[f]>mx)mx=e[f]}
+  const th=mx*1e-4;let a=0,b=n-1;while(a<n&&e[a]<th)a++;while(b>a&&e[b]<th)b--;a=Math.max(0,a-30);b=Math.min(n-1,b+30);return{y:x.subarray(a*h,(b+1)*h),o:a*h}}
+async function jStop(){const R=J.rec;if(!R)return;J.rec=null;const x=recAll().slice();recStop();$('jRec').textContent='ابدأ التسجيل';vib('hint');
+  if(x.length<A16*0.8||!R.started){$('jMsg').textContent='التسجيل قصير جدًا أو صامت، أعد المحاولة.';sr($('jMsg').textContent);return}
+  $('jMsg').textContent='جارٍ تحليل التلاوة…';await new Promise(r=>setTimeout(r,30));
+  const T0=jTrim(x);let r;
+  try{r=await TJ.analyze(R.s,R.a,T0.y,{tempo:J.tempo})}catch(e){$('jMsg').textContent='تعذر التحليل: '+(e&&e.message||e);sr($('jMsg').textContent);return}
+  r.pcm=T0.y;J.last=r;const id=J.res.push(r)-1;if(J.res.length>20){J.res[J.res.length-21]=null}
+  jRender(r,id);
+}
+function jRender(r,id){
+  const kh=$('jKhafi').checked,W=r.words.map(w=>Object.assign({},w,{notes:w.notes.filter(n=>kh||n.severity==='jali')}));
+  const bad=W.filter(w=>w.notes.length),jali=W.filter(w=>w.notes.some(n=>n.severity==='jali')).length,khafi=bad.length-jali,okN=W.length-bad.length;
+  const pct=W.length?Math.round(100*okN/W.length):0;
+  const sum=bad.length?`${SN(r.s)} الآية ${ar(r.a)}: ${ar(okN)} كلمة سليمة من ${ar(W.length)} (${ar(pct)}٪). ${jali?`لحن جلي في ${ar(jali)} ${jali>2&&jali<11?'كلمات':'كلمة'}`:'لا لحن جلي'}${khafi?`، وملاحظات خفية في ${ar(khafi)}`:''}.`:`${SN(r.s)} الآية ${ar(r.a)}: أحسنت، لم أسمع خطأً في ${ar(W.length)} كلمة.`;
+  const li=W.map((w,k)=>{if(!w.notes.length)return'';const sev=w.notes.some(n=>n.severity==='jali');
+    return`<li><b>${esc(w.word)}</b>${w.stop?' (وقفتَ عليها)':''} — ${sev?'<b>لحن جلي</b>: ':'ملاحظة: '}${w.notes.map(n=>esc(n.msg)).join('؛ ')}. ${w.t?`<button data-tj="${id}:${k}">أسمعني قراءتي لها</button>`:''}</li>`}).join('');
+  const madd=W.filter(w=>w.madd.length).map(w=>`${esc(w.word)}: ${w.madd.map(m=>`${esc(m.name)} ${ar(m.heard)}`).join('، ')}`).join(' · ');
+  $('jOut').innerHTML=`<p><b>${esc(sum)}</b></p>${li?`<ol>${li}</ol>`:''}
+    <details><summary>كل الكلمات</summary><p>${W.map(w=>`${esc(w.word)} ${w.notes.length?'✗':'✓'}`).join(' · ')}</p>${madd?`<p>المدود كما سُمعت (بالحركات): ${madd}</p>`:''}<p class="mute">ما سمعه البرنامج بالرسم الصوتي: <span dir="rtl">${esc(r.heard)}</span></p></details>`;
+  $('jMsg').textContent='';
+  sr(sum);if(jali)vib('err');
+  if(SET.tts){const said=bad.slice(0,6).map(w=>`في «${w.word}»: ${w.notes.map(n=>n.msg).join('، ')}`).join('. ');
+    speak(sum+(said?' '+said:'')).then(()=>{if($('jAuto').checked&&!bad.length)jMove(1)})}
+  else if($('jAuto').checked&&!bad.length)jMove(1);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tj]');if(!b)return;const[id,k]=b.dataset.tj.split(':').map(Number);const r=J.res[id];if(!r)return;const w=r.words[k];if(!w||!w.t)return;playPCM(r.pcm,Math.max(0,(w.t[0]-0.25)*A16),(w.t[1]+0.3)*A16)});
 
 /* ---------- المصحف المرتل ---------- */
 const M={on:false,list:[],i:0,rep:0,rr:0,au:null,tm:0};
@@ -1018,6 +1114,13 @@ $('mRate').onchange=()=>{if(M.au)M.au.playbackRate=+$('mRate').value};
 $('mTas').onclick=()=>{mStop();const s=$('mSurah').value,f=$('mFrom').value,t=$('mTo').value;tab('pS');$('selType').value='surah';typeChanged();$('selSurah').value=s;surahChanged(false);$('fromA').value=f;$('toA').value=t;selInfo();start()};
 $('mcHear').onclick=()=>{const s=+$('mSurah').value,a=cl(+$('mcA').value||1,1,Q[s-1].ay.length);mStop();playAyah(s,a,'Husary_128kbps')};
 $('mcRec').onclick=mcToggle;
+$('jRec').onclick=jToggle;
+$('jSurah').onchange=()=>{$('jA').value=1;jSurahChanged();$('jOut').innerHTML=''};
+$('jA').onchange=()=>{jShow();$('jOut').innerHTML=''};
+$('jPrev').onclick=()=>jMove(-1);
+$('jNext').onclick=()=>jMove(1);
+$('jHear').onclick=()=>{const[s,a]=jRef();mStop();playAyah(s,a,'Husary_128kbps')};
+$('jMe').onclick=()=>{const r=J.last;if(r&&r.pcm)playPCM(r.pcm,0,r.pcm.length);else sr('لا يوجد تسجيل بعد')};
 if('mediaSession' in navigator){try{navigator.mediaSession.setActionHandler('play',()=>{if(!M.on)mStart()});navigator.mediaSession.setActionHandler('pause',()=>mStop());navigator.mediaSession.setActionHandler('nexttrack',()=>mSkip(1));navigator.mediaSession.setActionHandler('previoustrack',()=>mSkip(-1))}catch(e){}}
 let DEFER=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();DEFER=e;$('bInstall').hidden=false});
