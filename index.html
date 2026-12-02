@@ -491,7 +491,7 @@ const sr=t=>{const e=$('sr');e.textContent='';setTimeout(()=>e.textContent=t,60)
 
 /* ---------- النص والمقارنة ---------- */
 const DIAC=/[ؐ-ًؚ-ٰٟۖ-ۭـ﻿]/g;
-function norm(s){return s.replace(DIAC,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').replace(/[^ء-ي\s]/g,'').replace(/\s+/g,' ').trim()}
+function norm(s){return s.replace(DIAC,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ا').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').replace(/[^ء-ي\s]/g,'').replace(/\s+/g,' ').trim()}
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i),c=new Array(n+1);for(let i=1;i<=m;i++){c[0]=i;for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));[p,c]=[c,p]}return p[n]}
 function sim(a,b){if(a===b)return 1;if(!a||!b)return 0;return 1-lev(a,b)/Math.max(a.length,b.length)}
 const BASM='بسم الله الرحمن الرحيم';
@@ -537,7 +537,11 @@ async function importQ(file){
   }catch(e){lmsg('تعذر قراءة الملف: '+e.message)}
 }
 const WC=new Map();
-function ayWords(s,a){const k=s*1000+a;if(WC.has(k))return WC.get(k);const w=Q[s-1].ay[a-1][1].split(/\s+/).map(d=>({d,n:norm(d)})).filter(x=>x.n);WC.set(k,w);return w}
+const MQ={'ا':'الف','ل':'لام','م':'ميم','ص':'صاد','ر':'را','ك':'كاف','ه':'ها','ي':'يا','ع':'عين','ط':'طا','س':'سين','ح':'حا','ق':'قاف','ن':'نون'};
+const MQS=new Set(['الم','المص','الر','المر','كهيعص','طه','طسم','طس','يس','ص','حم','عسق','ق','ن']);
+function ayWords(s,a){const k=s*1000+a;if(WC.has(k))return WC.get(k);let w=Q[s-1].ay[a-1][1].split(/\s+/).map(d=>({d,n:norm(d)})).filter(x=>x.n);
+  if((a===1||(s===42&&a===2))&&w.length&&MQS.has(w[0].n)){const o=w[0],ex=[...o.n].map(c=>({d:MQ[c],n:MQ[c]}));ex[0].alt=o.n;ex[0].grp=ex.length;w=ex.concat(w.slice(1))}
+  WC.set(k,w);return w}
 const AY=(s,a)=>Q[s-1].ay[a-1];
 const SN=s=>Q[s-1].name;
 
@@ -711,7 +715,7 @@ async function mDownload(){if(!('caches' in window)){$('mDlMsg').textContent='ا
 /* ---------- الجلسة ---------- */
 let S=null,REC=null,WAKE=null;
 function newSession(mode,refs,label){return{mode,refs,label,words:[],ayahs:[],pos:0,errs:[],active:true,paused:false,busy:false,finished:false,recOn:false,done:{},prev:{},cool:0,lastProg:Date.now(),hintLvl:0,hintPos:-1,t0:Date.now(),rm:null,lastE:0,pcm:null,q:Promise.resolve(),quiz:null,ayDone:0,retryDelay:150}}
-function buildWords(refs){S.words=[];S.ayahs=[];refs.forEach(([s,a])=>{const ai=S.ayahs.length,st=S.words.length;ayWords(s,a).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,s,a,ai,wi,st:'',att:0,hinted:false}));S.ayahs.push({s,a,st,en:S.words.length-1})});S.pos=0}
+function buildWords(refs){S.words=[];S.ayahs=[];refs.forEach(([s,a])=>{const ai=S.ayahs.length,st=S.words.length;ayWords(s,a).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,alt:w.alt,grp:w.grp,s,a,ai,wi,st:'',att:0,hinted:false}));S.ayahs.push({s,a,st,en:S.words.length-1})});S.pos=0}
 async function start(refs,mode,label){
   unlockAudio();
   if(!SR){alertMsg('متصفحك لا يدعم التعرف على الكلام. استخدم كروم على أندرويد أو الكمبيوتر، أو سفاري على الآيفون.',true);return}
@@ -773,6 +777,7 @@ function consume(ws,j,fin,errEnd){
 function step(ws,j,allowErr,lim){
   const E=S.words,p=S.pos,th=SET.th,w=ws[j],nx=j+1<lim?ws[j+1]:null;
   if(sim(w,E[p].n)>=th){good(p);return{n:1}}
+  if(E[p].alt&&sim(w,E[p].alt)>=th){for(let k=0;k<E[p].grp;k++)good(p+k);return{n:1}}
   const mt=Math.max(th,0.9);
   if(p+1<E.length&&sim(w,E[p].n+E[p+1].n)>=mt){good(p);good(p+1);return{n:1}}
   if(nx!==null&&sim(w+nx,E[p].n)>=mt){good(p);return{n:2}}
@@ -851,7 +856,7 @@ function ayahDone(ai){
   if(SET.ayahByAyah){S.paused=true;stopRec();updPause();sr('انتهت الآية. اضغط استئناف للتالية');return}
   onAyahStart(nx);
 }
-function extend(R){R.forEach(([s,a])=>{const ai=S.ayahs.length,st=S.words.length;ayWords(s,a).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,s,a,ai,wi,st:'',att:0,hinted:false}));S.ayahs.push({s,a,st,en:S.words.length-1})});S.refs=S.refs.concat(R);sr('انتقلنا إلى سورة '+SN(R[0][0]));render()}
+function extend(R){R.forEach(([s,a])=>{const ai=S.ayahs.length,st=S.words.length;ayWords(s,a).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,alt:w.alt,grp:w.grp,s,a,ai,wi,st:'',att:0,hinted:false}));S.ayahs.push({s,a,st,en:S.words.length-1})});S.refs=S.refs.concat(R);sr('انتقلنا إلى سورة '+SN(R[0][0]));render()}
 function jumpAyah(ai){
   if(!S||ai<0||ai>=S.ayahs.length)return;
   const A=S.ayahs[ai];
@@ -870,7 +875,7 @@ function nextRound(){
   const [s,a]=pool[Math.floor(Math.random()*pool.length)];
   const target=S.mode==='qnext'?[s,a+1]:[s,a];
   const ai=S.ayahs.length,st=S.words.length;
-  ayWords(target[0],target[1]).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,s:target[0],a:target[1],ai,wi,st:'',att:0,hinted:false}));
+  ayWords(target[0],target[1]).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,alt:w.alt,grp:w.grp,s:target[0],a:target[1],ai,wi,st:'',att:0,hinted:false}));
   S.ayahs.push({s:target[0],a:target[1],st,en:S.words.length-1});
   S.pos=st;
   if(S.mode==='qcont'){
