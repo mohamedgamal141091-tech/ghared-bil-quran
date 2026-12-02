@@ -43,8 +43,9 @@ console.log(`recited: ${C.recited.length - rc}/${C.recited.length} متطابق�
 (async () => {
   let au = 0;
   if (model && C.audio && C.audio.length) {
-    const ort = require('onnxruntime-node');
-    const sess = await ort.InferenceSession.create(model);
+    const ort = require('onnxruntime-web'); // نفس المكتبة التي تعمل داخل التطبيق
+    ort.env.wasm.numThreads = 1;
+    const sess = await ort.InferenceSession.create(new Uint8Array(fs.readFileSync(model)), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
     const PH = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'third_party', 'hisnlabs', 'config.json'), 'utf8')).phonemes;
     T._set(ort, sess, PH);
     for (const c of C.audio) {

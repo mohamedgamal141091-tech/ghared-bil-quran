@@ -65,7 +65,8 @@ jobs:
           curl -fL --retry 3 -o $A/tajweed/model-int8.onnx https://huggingface.co/Hisnlabs/tajweed-v2/resolve/main/onnx/model-int8.onnx
           test $(stat -c%s $A/tajweed/model-int8.onnx) -gt 20000000
           cp third_party/hisnlabs/LICENSE $A/tajweed/LICENSE-HisnLabs.txt
-          mkdir -p /tmp/ortw && (cd /tmp/ortw && npm pack -q onnxruntime-web@1.20.1 && tar xzf onnxruntime-web-*.tgz)
+          mkdir -p /tmp/ortw && (cd /tmp/ortw && npm pack -q onnxruntime-web@latest && tar xzf onnxruntime-web-*.tgz)
+          node -p "'onnxruntime-web ' + require('/tmp/ortw/package/package.json').version"
           ls /tmp/ortw/package/dist | grep -E "^ort(\.wasm|-wasm)" || true
           mkdir -p $A/ort
           cp /tmp/ortw/package/dist/ort.wasm.min.js /tmp/ortw/package/dist/ort-wasm-simd-threaded.wasm /tmp/ortw/package/dist/ort-wasm-simd-threaded.mjs $A/ort/
@@ -89,7 +90,8 @@ jobs:
             ffmpeg -loglevel error -y -i /tmp/m$a.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/wav/minshawy_$a.wav || true
           done
           python tools/tajweed/make_cases.py /tmp/cases.json /tmp/wav
-          (cd /tmp/n && npm init -y >/dev/null && npm i -q onnxruntime-node@1.20.1 --onnxruntime-node-install-cuda=skip >/dev/null)
+          V=$(node -p "require('/tmp/ortw/package/package.json').version")
+          (cd /tmp/n && npm init -y >/dev/null && npm i -q onnxruntime-web@$V >/dev/null)
           NODE_PATH=/tmp/n/node_modules node tools/tajweed/check_cases.js /tmp/cases.json $A/tj $A/tajweed/model-int8.onnx /tmp/wav
 
       - name: بناء ملف التثبيت
