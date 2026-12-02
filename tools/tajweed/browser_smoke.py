@@ -7,10 +7,11 @@ import functools, http.server, sys, threading, time
 from playwright.sync_api import sync_playwright
 
 web, wav, s, a = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=web)
-H.extensions_map.update({'.mjs': 'text/javascript', '.wasm': 'application/wasm', '.js': 'text/javascript'})
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8123), H)
-srv.RequestHandlerClass.log_message = lambda *x: None
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = dict(http.server.SimpleHTTPRequestHandler.extensions_map,
+                          **{'.mjs': 'text/javascript', '.wasm': 'application/wasm', '.js': 'text/javascript'})
+    def log_message(self, *x): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8123), functools.partial(Handler, directory=web))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 ok = False
