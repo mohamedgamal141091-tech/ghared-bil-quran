@@ -22,7 +22,8 @@ for (const c of C.breaths || []) {
   const r = tr.process({ heard: c.heard, probs: null, times: null });
   if (r.x === base + c.f && r.y === base + c.t - 1) bloc++;
   else if (bloc + 20 > bw) console.log('  موضع', `${c.s}:${c.a} [${c.f},${c.t})`, '→', r.x - base, r.y - base + 1);
-  for (const w of r.words || []) { bw++; if (w.notes.length) { bn++; for (const n of w.notes) fpByKind[n.rule] = (fpByKind[n.rule] || 0) + 1; } }
+  for (const w of r.words || []) { bw++; if (w.notes.length) { bn++; for (const n of w.notes) fpByKind[n.rule] = (fpByKind[n.rule] || 0) + 1;
+    if (bn <= 25) { const ref = tr.breathRef(r.x, r.y); console.log('  ملاحظة خاطئة', `${c.s}:${c.a} [${c.f},${c.t})`, w.word, '|', w.notes.map(n => n.msg).join('؛ '), '| متوقع:', ref.phonemes, '| مسموع:', c.heard); } } }
 }
 const nb = (C.breaths || []).length;
 console.log(`الوقف والابتداء: الموضع صحيح في ${bloc}/${nb}، والملاحظات الخاطئة على قراءة صحيحة ${bn}/${bw} كلمة (${(100 * bn / Math.max(bw, 1)).toFixed(1)}٪)`, JSON.stringify(fpByKind));

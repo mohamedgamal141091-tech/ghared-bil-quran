@@ -818,7 +818,7 @@ async function tqBegin(){
   if(!ok){alertMsg('تعذر فتح الميكروفون. اسمح به من إعدادات الجهاز ثم ابدأ من جديد.',true);S.tj=null;finish('stop',true);return false}
   RA.sink=tqFeed;alertMsg('');return true;
 }
-function tqVad(){return{on:false,pre:[],buf:[],en:[],hist:[],floor:1e-6,run:0,sp:0,sil:0,cnt:0,forced:false}}
+function tqVad(){return{on:false,pre:[],buf:[],floor:0,peak:0,run:0,sp:0,sil:0,cnt:0,forced:false}}
 function tqPause(){const T=S&&S.tj;if(!T)return;if(T.live){const V=T.v;if(V.on&&V.sp>10)T.resync=true;T.v=tqVad()}T.live=false;S.recOn=false;setLive(false)}
 function tqResume(){const T=S&&S.tj;if(!T||!S.active||S.paused||S.busy||S.finished)return;clearTimeout(T.rt);T.rt=setTimeout(()=>{if(!S||S.tj!==T||S.paused||S.busy||S.finished)return;T.live=true;S.recOn=true;S.lastProg=Date.now();setLive(true)},250)}
 function tqFeed(x){
@@ -828,13 +828,15 @@ function tqFeed(x){
   T.tail=a.slice(i);
 }
 function tqFrame(T,f,e){
-  const V=T.v;V.hist.push(e);if(V.hist.length>500)V.hist.shift();
-  if(++V.cnt%25===0){const h=V.hist.slice().sort((x,y)=>x-y);V.floor=Math.max(h[Math.floor(h.length*0.1)],1e-7)}
-  const th=Math.max(V.floor*8,3e-6),sp=e>th;
-  if(!V.on){V.pre.push([f,e]);if(V.pre.length>15)V.pre.shift();if(sp){if(++V.run>=3){V.on=true;V.buf=V.pre.slice();V.pre=[];V.sp=V.run;V.sil=0;V.forced=false}}else V.run=0;return}
+  const V=T.v;V.cnt++;
+  // ضجيج الخلفية: ينزل فورًا مع أي إطار أهدأ، ويصعد ببطء؛ وذروة الصوت تتلاشى ببطء
+  if(!V.floor||e<V.floor)V.floor=Math.max(e,1e-9);else V.floor*=1.004;
+  V.peak=Math.max(e,V.peak*0.9995);
+  const on=Math.max(Math.min(V.floor*10,V.peak*0.03),1e-7),off=Math.max(Math.min(V.floor*3,V.peak*0.004),3e-8);
+  if(!V.on){V.pre.push([f,e]);if(V.pre.length>15)V.pre.shift();if(e>on){if(++V.run>=3){V.on=true;V.buf=V.pre.slice();V.pre=[];V.sp=V.run;V.sil=0;V.forced=false}}else V.run=0;return}
   V.buf.push([f,e]);
-  if(sp){V.sp++;V.sil=0;S.lastProg=Date.now()}else V.sil++;
-  if(V.sil>=30){if(V.sp>=20)tqCut(T,V.buf.length-V.sil+8,false);else{V.on=false;V.buf=[];V.run=0}return}
+  if(e>off){V.sp++;V.sil=0;S.lastProg=Date.now()}else V.sil++;
+  if(V.sil>=32){if(V.sp>=15)tqCut(T,V.buf.length-V.sil+10,false);else{V.on=false;V.buf=[];V.run=0}return}
   if(V.buf.length>=1200){let b=V.buf.length-20,bv=Infinity;for(let k=V.buf.length-300;k<V.buf.length-10;k++){let q=0;for(let d=-5;d<=5;d++)q+=V.buf[Math.max(0,Math.min(V.buf.length-1,k+d))][1];if(q<bv){bv=q;b=k}}tqCut(T,b,true)}
 }
 function tqCut(T,n,forced){

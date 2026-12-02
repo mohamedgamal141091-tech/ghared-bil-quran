@@ -524,16 +524,21 @@ function catRefs(list) {
 function pieceRef(ay, from, to) {
   const B = ay.b;
   let bs = 0; for (const x of B) if (x <= from) bs = x;
-  if (B.includes(to)) return sliceRef(refOf(ay, 'r', bs, to), from - bs, to - bs);
+  if (B.includes(to)) return ibtida(sliceRef(refOf(ay, 'r', bs, to), from - bs, to - bs), from !== bs);
   let be = ay.w.length; for (let i = B.length - 1; i >= 0; i--) if (B[i] >= to) be = B[i];
   const seg = refOf(ay, 'r', bs, be);
   let iso = refOf(ay, 'i', to - 1);
-  if (!iso) return sliceRef(seg, from - bs, to - bs);
+  if (!iso) return ibtida(sliceRef(seg, from - bs, to - bs), from !== bs);
   if (to - 1 === from) return iso;
   const head = sliceRef(seg, from - bs, to - 1 - bs), wsl = sliceRef(seg, to - 1 - bs, to - bs);
   // همزة الوصل تُنطق في الابتداء فقط
   if (iso.phonemes[0] === 'ء' && HARAKAT.has(iso.phonemes[1]) && wsl.phonemes[0] !== 'ء') iso = dropHead(iso, 2);
-  return catRefs([head, iso]);
+  return ibtida(catRefs([head, iso]), from !== bs);
+}
+/* من ابتدأ من وسط المقطع لا يُدغم أول كلمته فيما قبلها: تُحذف أحكام الإدغام والغنة التي تصل أولها بما قبله */
+function ibtida(r, mid) {
+  if (!mid) return r;
+  return Object.assign({}, r, { units: r.units.filter(u => !(u.s < ONSET && u.word === 0 && u.kind !== 'madd')) });
 }
 
 /* الجلسة: قائمة الآيات، وكل آية {s,a,ay} حيث ay بيانات tj */
