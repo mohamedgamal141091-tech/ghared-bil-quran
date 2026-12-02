@@ -592,14 +592,21 @@ Tracker.prototype.locate = function (heard, o = {}) {
     const a = isStart[j], b = j ? prev[j - 1] + 1 : Infinity;
     if (a <= b) { prev[j] = a; po[j] = j; } else { prev[j] = b; po[j] = po[j - 1]; }
   }
+  // القفز داخل النَّفَس الواحد (من آخر كلمة إلى أول كلمة بعدها بمسافة): لمن ترك آيات دون أن يقف
+  const isWS = new Uint8Array(L + 1); for (const c of ws) isWS[c] = 1;
+  const JUMP = o.jump ?? 4, PER = o.jumpPer ?? 0.02;
   for (let i = 1; i <= m; i++) {
     const hc = heard.charCodeAt(i - 1);
     cur[0] = prev[0] + 1; co[0] = po[0];
+    let run = Infinity, ro = 0;
     for (let j = 1; j <= L; j++) {
       let v = prev[j - 1] + (ph.charCodeAt(j - 1) === hc ? 0 : 1), org = po[j - 1];
       const ins = prev[j] + 1; if (ins < v) { v = ins; org = po[j]; }
       const del = cur[j - 1] + 1; if (del < v) { v = del; org = co[j - 1]; }
+      run += PER;
+      if (isWS[j] && run + JUMP < v) { v = run + JUMP; org = ro; }
       cur[j] = v; co[j] = org;
+      if (isWS[j] && v < run) { run = v; ro = org; }
     }
     let t = prev; prev = cur; cur = t; const t2 = po; po = co; co = t2;
   }
@@ -612,6 +619,8 @@ Tracker.prototype.locate = function (heard, o = {}) {
   return { x, y, cost: raw, ratio: raw / Math.max(m, 1), len: m };
 };
 /* النطق المتوقع للكلمات العامة [x..y] كما قُرئت في نَفَس واحد */
+/* مثل process لكن دون تحريك الموضع: للحكم على النَّفَس وهو لم يكتمل بعد */
+Tracker.prototype.peek = function (h, o = {}) { const p = this.pos, r = this.process(h, o); this.pos = p; return r; };
 Tracker.prototype.breathRef = function (x, y) {
   const parts = [], words = [], glob = [], ends = [];
   for (let g = x; g <= y;) {

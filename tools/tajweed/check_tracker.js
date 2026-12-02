@@ -70,6 +70,16 @@ for (const [s, a1, a2] of ranges) {
     return Object.assign({}, b, { heard: p.slice(0, j) + 'ِ' + p.slice(j + 1) });
   }));
   check(r.notes.some(n => n.notes && n.notes.some(m => /الحركة|بدل/.test(m))) && !r.skipped.length, name, 'خطأ الحركة', JSON.stringify(r.notes).slice(0, 200));
+  // ترك آيتين داخل نَفَس واحد (وصل الآية بالتي بعد ثلاث)
+  if (a2 - a1 >= 5) {
+    const k = a1 + 1, list = []; for (let a = a1; a <= a2; a++) list.push({ s, a, ay: ayah(s, a) });
+    const tr = new T.Tracker(list); tr.pos = tr.off[k - a1];
+    const heard = T.unpack(ayah(s, k).r['0,' + ayah(s, k).w.length]).phonemes + T.unpack(ayah(s, k + 3).r['0,' + ayah(s, k + 3).w.length]).phonemes;
+    const r = tr.process({ heard, probs: null, times: null });
+    const miss = (r.words || []).filter(w => w.notes.some(n => n.rule === 'word')).map(w => w.g);
+    const want = []; for (let g = tr.off[k + 1 - a1]; g < tr.off[k + 3 - a1]; g++) want.push(g);
+    check(!r.unclear && JSON.stringify(miss) === JSON.stringify(want) && tr.pos === tr.off[k + 4 - a1], name, `ترك الآيتين ${k + 1} و${k + 2} داخل نَفَس واحد`, r.unclear, r.ratio, miss.length, want.length, tr.pos, tr.off[k + 4 - a1]);
+  }
   // قراءة آية من موضع آخر تمامًا (ليست في المقطع)
   r = session(s, a1, a2, l => { const b = all(l); const other = breathsOf(18, 10)[0]; return [b[0], other].concat(b.slice(1)); });
   check(!r.skipped.length && r.tr.pos === r.tr.N, name, 'قراءة من موضع آخر لا تُحسب تركًا', r.skipped.length, r.tr.pos, r.tr.N);

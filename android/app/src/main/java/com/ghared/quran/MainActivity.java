@@ -38,7 +38,12 @@ import androidx.webkit.WebViewAssetLoader;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import android.util.Base64;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -318,7 +323,64 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------- محرك السماع الأصلي (نموذج التجويد على المعالج مباشرة) ----------
+    private final ExecutorService tjExec = Executors.newSingleThreadExecutor();
+    private volatile TajweedCore tjCore;
+    private volatile String tjErr;
+
+    private void tjReply(String id, boolean ok, String data) {
+        js("window.__tjN&&window.__tjN(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(data == null ? "" : data) + ")");
+    }
+
+    private byte[] readAsset(String name) throws Exception {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream(90 * 1024 * 1024);
+            byte[] b = new byte[1 << 16];
+            int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            return o.toByteArray();
+        }
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public boolean tjAvailable() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void tjInit(final String id) {
+            tjExec.execute(() -> {
+                try {
+                    if (tjCore == null) {
+                        int th = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
+                        tjCore = new TajweedCore(readAsset("tajweed/model-fp32.onnx"), th);
+                    }
+                    tjReply(id, true, "");
+                } catch (Throwable e) {
+                    tjErr = String.valueOf(e);
+                    tjReply(id, false, tjErr);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void tjHear(final String id, final String b64pcm) {
+            tjExec.execute(() -> {
+                try {
+                    if (tjCore == null) throw new IllegalStateException("المحرك غير جاهز");
+                    long t0 = System.currentTimeMillis();
+                    byte[] b = Base64.decode(b64pcm, Base64.DEFAULT);
+                    float[] x = new float[b.length / 2];
+                    for (int i = 0; i < x.length; i++) x[i] = ((short) ((b[2 * i] & 0xff) | (b[2 * i + 1] << 8))) / 32768f;
+                    TajweedCore.Heard h = tjCore.hear(x);
+                    tjReply(id, true, TajweedCore.toJson(h, System.currentTimeMillis() - t0));
+                } catch (Throwable e) {
+                    tjReply(id, false, String.valueOf(e));
+                }
+            });
+        }
+
         @JavascriptInterface
         public boolean isNative() {
             return true;

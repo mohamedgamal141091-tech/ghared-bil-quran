@@ -2,7 +2,7 @@ name: بناء تطبيق أندرويد
 
 on:
   push:
-    branches: [main]
+    branches: [main, native-stream]
   workflow_dispatch:
 
 permissions:
@@ -106,6 +106,14 @@ jobs:
           LENIENT=1 NODE_PATH=/tmp/n/node_modules node tools/tajweed/check_cases.js /tmp/cases.json $A/tj $A/tajweed/model-fp32.onnx /tmp/wav | grep -v "^✗" | tail -25
           echo "== محرك التسميع"
           node tools/tajweed/check_tracker.js /tmp/cases.json $A/tj
+          echo "== محرك السماع الأصلي (جافا، كما في تطبيق أندرويد) مقابل بايثون"
+          curl -fsSL --retry 3 -o /tmp/ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.20.0/onnxruntime-1.20.0.jar
+          mkdir -p /tmp/jout && javac -encoding UTF-8 -cp /tmp/ort.jar -d /tmp/jout android/app/src/main/java/com/ghared/quran/TajweedCore.java tools/tajweed/TajweedCoreTest.java
+          python3 -c "
+          import json; c=json.load(open('/tmp/cases.json'))
+          open('/tmp/ph.txt','w').write('\n'.join(json.load(open('third_party/hisnlabs/config.json'))['phonemes']))
+          open('/tmp/list.tsv','w').write(''.join(f\"/tmp/wav/{x['file']}\t{x['heard']}\n\" for x in c.get('audio',[])))"
+          java -cp /tmp/jout:/tmp/ort.jar TajweedCoreTest $A/tajweed/model-fp32.onnx /tmp/ph.txt /tmp/list.tsv
           # تلاوة الفاتحة بصوت الحصري مع ترك الآية الرابعة (لاختبار التسميع في المتصفح)
           ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=16000:cl=mono -t 1.2 -c:a pcm_s16le /tmp/sil.wav
           : > /tmp/l.txt; for a in 001001 001002 001003 001005 001006 001007; do echo "file '/tmp/wav/husary_$a.wav'" >> /tmp/l.txt; echo "file '/tmp/sil.wav'" >> /tmp/l.txt; done
@@ -126,6 +134,10 @@ jobs:
           done; echo "file '/tmp/sil.wav'" >> /tmp/l4.txt; echo "file '/tmp/sil.wav'" >> /tmp/l4.txt
           ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l4.txt -c:a pcm_s16le /tmp/naba.wav
           mkdir -p /tmp/wavx && mv /tmp/wav/naba_* /tmp/wavx/ 2>/dev/null || true
+          # الفاتحة: وصل الآية ٢ بالآية ٥ في نَفَس واحد (ترك ٣ و٤ دون توقف)
+          ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=16000:cl=mono -t 0.15 -c:a pcm_s16le /tmp/sil15.wav
+          printf "file '%s'\n" /tmp/wav/husary_001001.wav /tmp/sil.wav /tmp/wav/husary_001002.wav /tmp/sil15.wav /tmp/wav/husary_001005.wav /tmp/sil.wav /tmp/wav/husary_001006.wav /tmp/sil.wav /tmp/wav/husary_001007.wav /tmp/sil.wav /tmp/sil.wav > /tmp/l5.txt
+          ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l5.txt -c:a pcm_s16le /tmp/fatiha_join.wav
 
       - name: بناء ملف التثبيت
         working-directory: android
@@ -150,6 +162,7 @@ jobs:
           echo "== جلسة تسميع: الفاتحة كاملة صحيحة"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_full.wav 1 1 7 "آيات متروكة: ٠"
           echo "== جلسة تسميع: الفاتحة مع ترك الآية الرابعة"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_skip4.wav 1 1 7 "آيات متروكة: ١" "آية متروكة"
           echo "== جلسة تسميع: الفاتحة ١–٥ مع سقوط «الرحيم» من الآية ٣"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_cut.wav 1 1 5 "سقط"
+          echo "== جلسة تسميع: الفاتحة مع وصل الآية ٢ بالآية ٥ دون توقف"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_join.wav 1 1 7 "آيات متروكة: ٢"
           echo "== جلسة تسميع: النبأ ١–١٦"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/naba.wav 78 1 16 "آيات متروكة: ٠"
 
       - uses: actions/upload-artifact@v4
