@@ -872,7 +872,7 @@ async function tqPartial(T){
   const V=T.v;T.pBusy=true;T.pT=Date.now();
   const n=V.buf.length,x=new Float32Array(n*320);for(let k=0;k<n;k++)x.set(V.buf[k][0],k*320);
   try{
-    await tqSync(T);const t0=Date.now(),h=await TW.hear(x);T.pGap=Math.max(1000,Math.min(4000,1.6*(Date.now()-t0)));
+    await tqSync(T);const t0=Date.now(),h=await TW.hear(x.slice());T.pGap=Math.max(1000,Math.min(4000,1.6*(Date.now()-t0)));
     if(!S||S.tj!==T||T.v!==V||!T.live||S.busy||T.run||T.q.length||!h.heard||h.heard.length<8)return;
     T.tr.pos=tqFromS(T,S.pos);
     const r=T.tr.peek(h,{tempo:T.tempo,back:14,ahead:400});
