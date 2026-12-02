@@ -1,0 +1,69 @@
+name: بناء تطبيق أندرويد
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: نسخ واجهة التطبيق والمصحف داخل ملف التثبيت
+        run: |
+          A=android/app/src/main/assets
+          mkdir -p $A
+          cp index.html manifest.webmanifest icon-192.png icon-512.png $A/
+          curl -fsSL --retry 3 -o $A/quran-simple.json https://api.alquran.cloud/v1/quran/quran-simple || rm -f $A/quran-simple.json
+          curl -fsSL --retry 3 -o $A/quran-uthmani.json https://api.alquran.cloud/v1/quran/quran-uthmani || rm -f $A/quran-uthmani.json
+          python3 - <<'PY'
+          import json, os
+          p = 'android/app/src/main/assets/quran-simple.json'
+          try:
+              n = sum(len(s['ayahs']) for s in json.load(open(p))['data']['surahs'])
+              print('عدد الآيات:', n)
+              if n != 6236: os.remove(p)
+          except Exception as e:
+              print('المصحف لم يُضمَّن، سيُنزَّل عند أول تشغيل:', e)
+              if os.path.exists(p): os.remove(p)
+          PY
+
+      - name: بناء ملف التثبيت
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: تجهيز الملف
+        run: cp android/app/build/outputs/apk/release/app-release.apk ghared-bil-quran.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghared-bil-quran-apk
+          path: ghared-bil-quran.apk
+
+      - name: نشر أحدث نسخة في صفحة الإصدارات
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ghared-bil-quran.apk \
+            --title "غرد بالقرآن — أحدث نسخة" \
+            --notes "نسخة رقم ${{ github.run_number }}. حمّل ملف ghared-bil-quran.apk وثبّته على الموبايل." \
+            --target "${{ github.sha }}" --latest

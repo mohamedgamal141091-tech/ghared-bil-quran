@@ -448,6 +448,30 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
+/* ---------- ربط تطبيق أندرويد (يعمل فقط داخل التطبيق المثبّت) ---------- */
+const NB=window.AndroidBridge||null;
+if(NB){
+  let cur=null,sid=0;
+  class NSR{constructor(){this.lang='ar-SA';this.continuous=false;this.interimResults=true;this.maxAlternatives=1;this.onresult=this.onerror=this.onend=this.onstart=null;this._id='';this._ended=false}
+    start(){this._id='r'+(++sid);this._ended=false;cur=this;NB.srStart(this._id,this.lang,this.maxAlternatives||1)}
+    stop(){if(cur===this)NB.srStop()}
+    abort(){if(cur===this)NB.srAbort();this._end()}
+    _end(){if(this._ended)return;this._ended=true;if(cur===this)cur=null;if(this.onend)this.onend()}}
+  window.__srEvt=(id,type,a,fin)=>{const r=cur;if(!r||r._id!==id)return;
+    if(type==='start'){if(r.onstart)r.onstart()}
+    else if(type==='result'){const res=a.map(t=>({transcript:t}));res.isFinal=!!fin;if(r.onresult)r.onresult({resultIndex:0,results:[res]})}
+    else if(type==='error'){if(r.onerror)r.onerror({error:a})}
+    else if(type==='end')r._end()};
+  window.SpeechRecognition=NSR;window.webkitSpeechRecognition=NSR;
+  let un=0;const pend={};
+  window.SpeechSynthesisUtterance=function(t){this.text=t;this.lang='ar-SA';this.rate=1;this.voice=null;this.onend=null;this.onerror=null};
+  window.__ttsDone=id=>{const u=pend[id];if(u){delete pend[id];if(u.onend)u.onend()}};
+  const synth={speak(u){const id='u'+(++un);pend[id]=u;NB.ttsSpeak(id,String(u.text),u.lang||'ar-SA',+u.rate||1)},cancel(){NB.ttsStop();for(const k of Object.keys(pend)){const u=pend[k];delete pend[k];if(u.onend)u.onend()}},getVoices(){return[]},onvoiceschanged:null};
+  try{Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true})}catch(e){}
+  try{Object.defineProperty(navigator,'vibrate',{value:p=>{NB.vibrate((Array.isArray(p)?p:[p]).join(','));return true},configurable:true})}catch(e){}
+  try{Object.defineProperty(navigator,'wakeLock',{value:{request:async()=>{NB.keepScreen(true);return{release(){NB.keepScreen(false)}}}},configurable:true})}catch(e){}
+}
+const copyTxt=t=>NB?(NB.copyText(t),Promise.resolve()):navigator.clipboard.writeText(t);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const DEF={lang:'ar-SA',th:0.75,look:3,onErr:'wait',maxAtt:2,hint:7,fast:true,muteWhileSpeak:true,raw:false,tts:true,voice:'',rate:0.9,msg:'full',vib:true,beep:true,chime:false,announce:false,reciterOnErr:false,recCmp:false,reciter:'Husary_128kbps',listenFirst:0,ayahByAyah:false,cont:false,quizRounds:10,quizWords:3,limit:0,goal:20,script:'simple',font:30,theme:'auto',wake:true};
 const ld=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
@@ -893,7 +917,7 @@ function finish(reason,silent){
     $('rMsg').textContent='انتهت المقارنة بتلاوة الحصري';sr('انتهت المقارنة بتلاوة الحصري')};
   if($('rRetry'))$('rRetry').onclick=()=>{const seen=new Set(),R=[];ER.forEach(e=>{const k=e.s+':'+e.a;if(!seen.has(k)){seen.add(k);R.push([e.s,e.a])}});R.sort((x,y)=>x[0]-y[0]||x[1]-y[1]);start(R,'ghaib','مراجعة الأخطاء')};
   $('rAgain').onclick=()=>start(sameRefs,sameMode,lab);
-  $('rCopy').onclick=()=>{const t=`تقرير تسميع — ${PROFILE}\n${lab}\nالدقة ${acc}% (${grade}) — ${tot} كلمة، المدة ${fmt(dur)}\n`+ER.map(e=>`- ${SN(e.s)} ${e.a}: ${kinds[e.type]} — الصواب «${e.exp}»${e.heard?' وسُمع «'+e.heard+'»':''}`).join('\n');navigator.clipboard.writeText(t).then(()=>$('rMsg').textContent='تم النسخ',()=>$('rMsg').textContent='تعذر النسخ')};
+  $('rCopy').onclick=()=>{const t=`تقرير تسميع — ${PROFILE}\n${lab}\nالدقة ${acc}% (${grade}) — ${tot} كلمة، المدة ${fmt(dur)}\n`+ER.map(e=>`- ${SN(e.s)} ${e.a}: ${kinds[e.type]} — الصواب «${e.exp}»${e.heard?' وسُمع «'+e.heard+'»':''}`).join('\n');copyTxt(t).then(()=>$('rMsg').textContent='تم النسخ',()=>$('rMsg').textContent='تعذر النسخ')};
   speak(`انتهى التسميع. الدقة ${acc} بالمئة. ${grade}.`+(errs.length?` عدد المواضع ${errs.length}.`:''));
 }
 const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
@@ -962,7 +986,7 @@ function renderHist(){
   const MN={ghaib:'غيبي',prog:'مع الإظهار',nazar:'نظرًا',qcont:'اختبرني (أكمل)',qnext:'اختبرني (التالية)'};
   $('hSess').innerHTML=ss.length?`<table><thead><tr><th>التاريخ</th><th>المقطع</th><th>الطريقة</th><th>الدقة</th><th>المدة</th></tr></thead><tbody>${ss.slice(0,30).map(s=>`<tr><td>${new Date(s.t).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(s.label)}</td><td>${MN[s.mode]||''}</td><td>${ar(s.acc)}٪</td><td>${fmt(s.dur)}</td></tr>`).join('')}</tbody></table>`:'<p>لم تسمّع بعد.</p>';
 }
-function exportData(){const blob=new Blob([JSON.stringify({gharedData:1,profile:PROFILE,data:DATA,settings:SET},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`ghared-${PROFILE}-${today()}.json`;document.body.appendChild(a);a.click();a.remove();$('hMsg').textContent='تم تجهيز الملف للتنزيل'}
+function exportData(){if(NB){const r=NB.saveText(`ghared-${PROFILE}-${today()}.json`,JSON.stringify({gharedData:1,profile:PROFILE,data:DATA,settings:SET},null,1));$('hMsg').textContent=r.startsWith('error')?'تعذر الحفظ':'حُفظ الملف في مجلد التنزيلات';return}const blob=new Blob([JSON.stringify({gharedData:1,profile:PROFILE,data:DATA,settings:SET},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`ghared-${PROFILE}-${today()}.json`;document.body.appendChild(a);a.click();a.remove();$('hMsg').textContent='تم تجهيز الملف للتنزيل'}
 async function importData(f){try{const j=JSON.parse(await f.text());if(!j.gharedData)throw new Error('ليس ملف بيانات غرد بالقرآن');DATA=Object.assign({ay:{},sessions:[],days:{},last:null,marks:[]},j.data);saveData();renderHist();if(Q)renderMarks();$('hMsg').textContent='تم الاستيراد'}catch(e){$('hMsg').textContent='تعذر الاستيراد: '+e.message}}
 let wipeArm=0;
 function wipe(){if(Date.now()-wipeArm>5000){wipeArm=Date.now();$('hMsg').textContent='اضغط «مسح السجل» مرة أخرى خلال خمس ثوانٍ للتأكيد';return}DATA={ay:{},sessions:[],days:{},last:null,marks:[]};saveData();renderHist();$('hMsg').textContent='تم مسح السجل'}
@@ -994,7 +1018,7 @@ let DEFER=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();DEFER=e;$('bInstall').hidden=false});
 $('bInstall').onclick=async()=>{if(!DEFER)return;DEFER.prompt();try{await DEFER.userChoice}catch(e){}DEFER=null;$('bInstall').hidden=true};
 window.addEventListener('appinstalled',()=>{$('bInstall').hidden=true;sr('تم تثبيت غرد بالقرآن على جهازك')});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!NB&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('impQ').onchange=e=>e.target.files[0]&&importQ(e.target.files[0]);
 $('selType').onchange=typeChanged;
 $('selSurah').onchange=()=>{surahChanged(false);selInfo()};
@@ -1029,6 +1053,7 @@ bindSet();applySet();
 /* ----- التشغيل ----- */
 (async()=>{
   try{await idb.open();const q=await idb.get('quran');if(q&&total(q)===6236){Q=q;ready();if(!SR)alertMsg('تنبيه: هذا المتصفح لا يدعم التعرف على الكلام.',true);return}}catch(e){}
+  try{const a=await fetch('quran-simple.json');if(a.ok){lmsg('جارٍ تجهيز المصحف لأول مرة…');const sj=await a.json();let uj=null;try{const b=await fetch('quran-uthmani.json');if(b.ok)uj=await b.json()}catch(e){}await setQ(fromApi(sj.data.surahs,uj&&uj.data?uj.data.surahs:null));if(Q)return}}catch(e){}
   lmsg('المصحف غير موجود على جهازك بعد. اضغط «تنزيل المصحف» مرة واحدة (حوالي ٣ ميجابايت).');
   $('btnDl').hidden=false;$('impLbl').hidden=false;
 })();
