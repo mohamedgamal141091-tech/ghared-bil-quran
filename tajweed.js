@@ -533,6 +533,17 @@ function pieceRef(ay, from, to) {
   const head = sliceRef(seg, from - bs, to - 1 - bs), wsl = sliceRef(seg, to - 1 - bs, to - bs);
   // همزة الوصل تُنطق في الابتداء فقط
   if (iso.phonemes[0] === 'ء' && HARAKAT.has(iso.phonemes[1]) && wsl.phonemes[0] !== 'ء') iso = dropHead(iso, 2);
+  // ما أُدغم في أول الكلمة من آخر ما قبلها (تضعيف الحرف أو الغنة) يبقى كما في الوصل
+  const c0 = wsl.phonemes[0];
+  if (c0 && iso.phonemes[0] === c0) {
+    let k = 0; while (wsl.phonemes[k] === c0) k++;
+    let j = 0; while (iso.phonemes[j] === c0) j++;
+    if (k > j) {
+      const d = k - j;
+      iso = { phonemes: wsl.phonemes.slice(0, d) + iso.phonemes, spans: iso.spans.map(([x, y], i) => [i ? x + d : 0, y + d]),
+        units: wsl.units.filter(u => u.e <= k).concat(iso.units.map(u => Object.assign({}, u, { s: u.s + d, e: u.e + d }))) };
+    }
+  }
   return ibtida(catRefs([head, iso]), from !== bs);
 }
 /* من ابتدأ من وسط المقطع لا يُدغم أول كلمته فيما قبلها: تُحذف أحكام الإدغام والغنة التي تصل أولها بما قبله */

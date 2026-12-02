@@ -114,6 +114,18 @@ jobs:
           : > /tmp/l2.txt; for a in 001001 001002 001003 001004 001005 001006 001007; do echo "file '/tmp/wav/husary_$a.wav'" >> /tmp/l2.txt; echo "file '/tmp/sil.wav'" >> /tmp/l2.txt; done
           echo "file '/tmp/sil.wav'" >> /tmp/l2.txt; echo "file '/tmp/sil.wav'" >> /tmp/l2.txt
           ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l2.txt -c:a pcm_s16le /tmp/fatiha_full.wav
+          # الفاتحة مع قطع آخر الآية الثالثة («الرحيم» ساقطة)
+          D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/wav/husary_001003.wav)
+          ffmpeg -loglevel error -y -i /tmp/wav/husary_001003.wav -t $(python3 -c "print(round($D*0.5,2))") -c:a pcm_s16le /tmp/cut3.wav
+          : > /tmp/l3.txt; for a in 001001 001002 cut3 001004 001005; do f=/tmp/wav/husary_$a.wav; [ $a = cut3 ] && f=/tmp/cut3.wav; echo "file '$f'" >> /tmp/l3.txt; echo "file '/tmp/sil.wav'" >> /tmp/l3.txt; done
+          echo "file '/tmp/sil.wav'" >> /tmp/l3.txt; echo "file '/tmp/sil.wav'" >> /tmp/l3.txt
+          ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l3.txt -c:a pcm_s16le /tmp/fatiha_cut.wav
+          # سورة النبأ ١–١٦ كاملة (طول وسرعة)
+          : > /tmp/l4.txt; for a in $(seq 1 16); do n=$(printf "078%03d" $a)
+            curl -fsSL --retry 2 -o /tmp/$n.mp3 https://everyayah.com/data/Husary_128kbps/$n.mp3 && ffmpeg -loglevel error -y -i /tmp/$n.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/wav/naba_$n.wav && { echo "file '/tmp/wav/naba_$n.wav'" >> /tmp/l4.txt; echo "file '/tmp/sil.wav'" >> /tmp/l4.txt; }
+          done; echo "file '/tmp/sil.wav'" >> /tmp/l4.txt; echo "file '/tmp/sil.wav'" >> /tmp/l4.txt
+          ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l4.txt -c:a pcm_s16le /tmp/naba.wav
+          mkdir -p /tmp/wavx && mv /tmp/wav/naba_* /tmp/wavx/ 2>/dev/null || true
 
       - name: بناء ملف التثبيت
         working-directory: android
@@ -137,6 +149,8 @@ jobs:
           echo "== تلاوة الفاتحة ٧ مع اختيار الآية ٦ (يجب أن يكتشف أخطاء)"; python $T /tmp/web /tmp/wav/husary_001007.wav 1 6
           echo "== جلسة تسميع: الفاتحة كاملة صحيحة"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_full.wav 1 1 7 "آيات متروكة: ٠"
           echo "== جلسة تسميع: الفاتحة مع ترك الآية الرابعة"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_skip4.wav 1 1 7 "آيات متروكة: ١" "آية متروكة"
+          echo "== جلسة تسميع: الفاتحة ١–٥ مع سقوط «الرحيم» من الآية ٣"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_cut.wav 1 1 5 "سقط"
+          echo "== جلسة تسميع: النبأ ١–١٦"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/naba.wav 78 1 16 "آيات متروكة: ٠"
 
       - uses: actions/upload-artifact@v4
         with:

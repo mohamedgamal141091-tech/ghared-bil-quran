@@ -40,7 +40,7 @@ with sync_playwright() as p:
     t0 = time.time()
     pg.click('#btnStart')
     last = ''
-    while time.time() - t0 < 240:
+    while time.time() - t0 < 420:
         if pg.is_visible('#report'):
             rep = pg.inner_text('#report'); print('التقرير:\n' + rep)
             ok = all(e in rep for e in expect)
@@ -51,7 +51,7 @@ with sync_playwright() as p:
         time.sleep(0.5)
     else:
         print('انتهت المهلة دون تقرير. الكلمات:', pg.inner_text('#words'))
-    for l in logs[-12:]: print('  ', l)
+    for l in logs[-40:]: print('  ', l)
     b.close()
 srv.shutdown()
 sys.exit(0 if ok else 1)

@@ -869,7 +869,7 @@ async function tqBreath(T,c){
   if(S.pos>=S.words.length&&!S.quiz)return;
   const h=await TW.hear(c.x.slice());
   if(!S||S.tj!==T||S.finished&&!T.closing)return;
-  if(SET.raw)$('raw').textContent='سمعت: '+h.heard;
+  if(SET.raw){$('raw').textContent='سمعت: '+h.heard;console.log(`نَفَس ${(c.x.length/A16).toFixed(1)}ث، التحليل ${h.ms||0}م.ث`)}
   if(!h.heard||h.heard.length<4)return;
   await tqSync(T);
   let ci=-1;if(TQA_LEN<A16*60*40){ci=TQA.push(Int16Array.from(c.x,v=>Math.max(-32767,Math.min(32767,v*32767))))-1;TQA_LEN+=c.x.length}
@@ -896,14 +896,14 @@ async function tqBreath(T,c){
     const p=tqToS(T,w.g),x=E[p];if(!x||x.st==='given')continue;
     const notes=w.notes,miss=notes.some(n=>n.rule==='word'),jl=notes.some(n=>n.severity==='jali'),kh=notes.length&&!jl;
     const prev=x.st;
-    x.tn=notes.length?notes.map(n=>jMsgOf(n)):null;x.aud=ci>=0&&w.t?[ci,w.t[0],w.t[1]]:null;
+    x.tn=notes.length?notes.map(n=>jMsgOf(n)):null;x.tr=notes.map(n=>n.rule);x.aud=ci>=0&&w.t?[ci,w.t[0],w.t[1]]:null;
     if(miss){x.st='om'}else if(jl){x.st='err'}else if(kh&&SET.tjKhafi){x.st='tj'}else{x.st=(prev==='err'||prev==='om'||x.att>0)?'fix':(x.hinted?'hint':'ok')}
     if(c.fs&&w===r.words[0]&&!miss&&!jl)x.st=x.st==='tj'?'ok':x.st;
     if(c.fe&&w===r.words[r.words.length-1]&&(jl||kh)&&!miss){x.st='ok';x.tn=null}
     if(!x.tn||(x.st==='ok'||x.st==='fix'||x.st==='hint'))continue;
     const A=S.ayahs[x.ai];
-    if(x.st==='om'){pend.push([p,{type:'om',s:A.s,a:A.a,exp:x.d,heard:'',aud:x.aud},`سقطت كلمة «${x.d}»`,'سقطت: '+x.d]);jali=true}
-    else{pend.push([p,{type:x.st==='err'?'err':'tj',s:A.s,a:A.a,exp:x.d,heard:x.tn.join('؛ '),aud:x.aud},`${x.st==='err'?'خطأ':'تجويد'} في «${x.d}»: ${x.tn.join('؛ ')}`,`في ${x.d}: ${x.tn.join('، ')}`]);if(x.st==='err')jali=true;else khafi=true}
+    if(x.st==='om'){pend.push([p,{type:'om',s:A.s,a:A.a,exp:x.d,heard:'',aud:x.aud,rules:['word']},`سقطت كلمة «${x.d}»`,'سقطت: '+x.d]);jali=true}
+    else{pend.push([p,{type:x.st==='err'?'err':'tj',s:A.s,a:A.a,exp:x.d,heard:x.tn.join('؛ '),aud:x.aud,rules:x.tr},`${x.st==='err'?'خطأ':'تجويد'} في «${x.d}»: ${x.tn.join('؛ ')}`,`في ${x.d}: ${x.tn.join('، ')}`]);if(x.st==='err')jali=true;else khafi=true}
     if(firstBad<0&&(x.st==='err'||x.st==='om'))firstBad=p;
   }
   // الانتقال
@@ -1128,6 +1128,9 @@ function nextRound(){
     busy(async()=>{await speak('ما الآية التي بعد هذه؟',true);await playAyah(s,a)});
   }
 }
+const TQCAT=[['الحركات',r=>r==='vowel'],['الحروف (إبدال وسقوط وزيادة)',r=>r==='letter'||r==='dropped'||r==='added'],['الشدة',r=>r==='shadda'],['المدود',r=>/Madd|madd_added|uneven/i.test(r)],['الغنة',r=>r==='ghunnah'||r==='idgham_ghunnah'],['الإخفاء',r=>r==='ikhfa'],['الإقلاب',r=>r==='iqlab'],['الإدغام',r=>r==='idgham'],['القلقلة',r=>r==='qalqalah'],['كلمات ساقطة',r=>r==='word']];
+function tqSummary(errs){const n=TQCAT.map(()=>0);let ay=0;for(const e of errs){if(e.type==='ay'){ay++;continue}if(e.type==='try')continue;for(const r of(e.rules||[]))TQCAT.forEach(([,f],i)=>{if(f(r))n[i]++})}
+  const li=TQCAT.map(([t],i)=>n[i]?`<li>${t}: ${ar(n[i])}</li>`:'').join('')+(ay?`<li>آيات متروكة: ${ar(ay)}</li>`:'');return li?`<h3>ملخص الأخطاء حسب النوع</h3><ul>${li}</ul>`:''}
 function finish(reason,silent){
   if(!S||S.finished)return;
   if(S.tj&&!S.tj.closing){S.tj.closing=true;if(silent){tqClose(S,true);}else{const s0=S;tqClose(s0).then(()=>{if(S===s0)finish(reason,silent)});return}}
@@ -1151,6 +1154,7 @@ function finish(reason,silent){
   <p><b>${esc(S.label)}</b></p>
   <p style="font-size:26px;font-weight:700">الدقة ${ar(acc)}٪ — ${grade}</p>
   <p class="stats"><span>كلمات: <b>${ar(tot)}</b></span><span>آيات: <b>${ar(S.ayDone)}</b></span><span>صحيح من أول مرة: <b>${ar(c.ok)}</b></span><span>صححتها بنفسك: <b>${ar(c.fix)}</b></span><span>أخطاء: <b>${ar(c.err)}</b></span><span>سقط: <b>${ar(c.om)}</b></span>${S.tj?`<span>ملاحظات تجويد: <b>${ar(c.tj)}</b></span><span>سلامة التجويد: <b>${ar(tjAcc)}٪</b></span><span>آيات متروكة: <b>${ar(S.errs.filter(e=>e.type==='ay').length)}</b></span>`:''}<span>تلقين: <b>${ar(c.hint)}</b></span><span>المدة: <b>${fmt(dur)}</b></span></p>
+  ${S.tj?tqSummary(errs):''}
   ${errs.length?`<h3>المواضع</h3><table><thead><tr><th>الموضع</th><th>النوع</th><th>الصواب</th><th>ما سُمع</th><th></th></tr></thead><tbody>${errs.map((e,i)=>`<tr><td>${esc(SN(e.s))} ${ar(e.a)}</td><td>${kinds[e.type]}</td><td>${esc(e.exp)}</td><td>${esc(e.heard||'—')}</td><td><button data-play="${i}">الصواب</button>${e.aud&&TQA[e.aud[0]]?` <button data-mine="${i}">تلاوتي</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>لا أخطاء — بارك الله فيك.</p>'}
   <div class="ctl">${errs.length?'<button id="rRetry" class="pri">سمّع ما أخطأت فيه الآن</button>':''}<button id="rAgain">أعد نفس المقطع</button><button id="rCopy">انسخ التقرير</button>${S.pcm?'<button id="rCmp">قارن تلاوتي بالحصري آية آية</button>':''}</div><p id="rMsg" class="mute" aria-live="polite"></p><div id="rCmpOut"></div>`;
   rep.hidden=false;rep.focus();
