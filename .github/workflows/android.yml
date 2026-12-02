@@ -65,7 +65,7 @@ jobs:
           curl -fL --retry 3 -o $A/tajweed/model-int8.onnx https://huggingface.co/Hisnlabs/tajweed-v2/resolve/main/onnx/model-int8.onnx
           test $(stat -c%s $A/tajweed/model-int8.onnx) -gt 20000000
           cp third_party/hisnlabs/LICENSE $A/tajweed/LICENSE-HisnLabs.txt
-          mkdir -p /tmp/ortw && (cd /tmp/ortw && npm pack -q onnxruntime-web@latest && tar xzf onnxruntime-web-*.tgz)
+          mkdir -p /tmp/ortw && (cd /tmp/ortw && npm pack -q onnxruntime-web@1.31.1 && tar xzf onnxruntime-web-*.tgz)
           node -p "'onnxruntime-web ' + require('/tmp/ortw/package/package.json').version"
           ls /tmp/ortw/package/dist | grep -E "^ort(\.wasm|-wasm)" || true
           mkdir -p $A/ort
