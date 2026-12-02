@@ -448,20 +448,30 @@ async function init(onMsg) {
   if (loading) return loading;
   loading = (async () => {
     const say = m => { try { onMsg && onMsg(m); } catch (e) {} };
-    if (!root.ort) { say('جارٍ تحميل محرك التشغيل…'); await loadScript(CFG.ortBase + 'ort.wasm.min.js'); }
+    if (!root.ort) { say('جارٍ تحميل محرك التشغيل…'); if (typeof importScripts === 'function' && !root.document) importScripts(CFG.ortBase + 'ort.wasm.min.js'); else await loadScript(CFG.ortBase + 'ort.wasm.min.js'); }
     ORT = root.ort;
-    const abs = u => new URL(u, root.document ? root.document.baseURI : 'file:///').href;
+    const abs = u => new URL(u, root.document ? root.document.baseURI : root.location ? root.location.href : 'file:///').href;
     ORT.env.wasm.wasmPaths = abs(CFG.ortBase); ORT.env.wasm.numThreads = 1; ORT.env.wasm.proxy = false;
     PH = CFG.phonemes;
-    say('جارٍ تحميل نموذج التجويد (٢٣ ميجا)…');
-    const url = abs(CFG.model), inApp = /androidplatform\.net$/.test(root.location ? root.location.hostname : '');
-    let buf = null;
-    if (!inApp && 'caches' in root && /^https:/.test(url)) {
-      try { const c = await caches.open('ghared-tajweed'); let r = await c.match(url); if (!r) { r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); await c.put(url, r.clone()); } buf = await r.arrayBuffer(); } catch (e) { buf = null; }
+    const models = CFG.models && CFG.models.length ? CFG.models : [CFG.model];
+    const inApp = /androidplatform\.net$/.test(root.location ? root.location.hostname : '');
+    let lastErr = null;
+    for (const m of models) {
+      try {
+        say('جارٍ تحميل نموذج التجويد…');
+        const url = abs(m);
+        let buf = null;
+        if (!inApp && 'caches' in root && /^https:/.test(url)) {
+          try { const c = await caches.open('ghared-tajweed'); let r = await c.match(url); if (!r) { r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); await c.put(url, r.clone()); } buf = await r.arrayBuffer(); } catch (e) { buf = null; }
+        }
+        if (!buf) { const r = await fetch(url); if (!r.ok) throw new Error('تعذر تحميل النموذج: HTTP ' + r.status); buf = await r.arrayBuffer(); }
+        say('جارٍ تجهيز النموذج…');
+        SESSION = await ORT.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+        CFG.loaded = m;
+        return;
+      } catch (e) { lastErr = e; SESSION = null; }
     }
-    if (!buf) { const r = await fetch(url); if (!r.ok) throw new Error('تعذر تحميل النموذج: HTTP ' + r.status); buf = await r.arrayBuffer(); }
-    say('جارٍ تجهيز النموذج…');
-    SESSION = await ORT.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    throw lastErr || new Error('تعذر تحميل النموذج');
   })();
   try { await loading; } finally { loading = null; }
 }
@@ -470,7 +480,7 @@ async function init(onMsg) {
 async function analyze(s, a, x, o = {}) {
   const sj = await loadSurah(s), ay = sj.a[a - 1];
   if (!ay) throw new Error('رقم الآية غير صحيح');
-  const h = await hear(x);
+  const h = await (o.hear || hear)(x);
   const ref = recited(ay, h.heard);
   const words = listen(ref, h.heard, { probs: h.probs, times: h.times, tempo: o.tempo, minProb: 0.3, minProbJali: 0.7 });
   // زمن كل كلمة في التسجيل (لإسماع موضع الخطأ)
@@ -478,7 +488,147 @@ async function analyze(s, a, x, o = {}) {
   return { s, a, heard: h.heard, words, ends: ref.ends };
 }
 
+
+/* ================= التسميع: تتبّع موضع القارئ في المقطع كله ================= */
+function refOf(ay, kind, a, b) {
+  ay._c = ay._c || {};
+  const key = kind + a + ',' + b;
+  if (ay._c[key]) return ay._c[key];
+  let r;
+  if (kind === 'i') r = ay.i && ay.i[a] ? unpack(ay.i[a]) : null;
+  else r = unpack(ay.r[a + ',' + b]);
+  return (ay._c[key] = r);
+}
+function sliceRef(r, u, v) {
+  const a = r.spans[u][0], z = r.spans[v - 1][1];
+  return {
+    phonemes: r.phonemes.slice(a, z), spans: r.spans.slice(u, v).map(([x, y]) => [Math.max(0, x - a), Math.max(0, y - a)]),
+    units: r.units.filter(t => t.word >= u && t.word < v && t.s >= a && t.e <= z).map(t => Object.assign({}, t, { s: t.s - a, e: t.e - a, word: t.word - u })),
+  };
+}
+function dropHead(r, d) {
+  return { phonemes: r.phonemes.slice(d), spans: r.spans.map(([x, y]) => [Math.max(0, x - d), Math.max(0, y - d)]),
+    units: r.units.filter(t => t.s >= d).map(t => Object.assign({}, t, { s: t.s - d, e: t.e - d })) };
+}
+function catRefs(list) {
+  let ph = ''; const spans = [], units = []; let w = 0;
+  for (const r of list) {
+    const o = ph.length;
+    for (const [x, y] of r.spans) spans.push([x + o, y + o]);
+    for (const u of r.units) units.push(Object.assign({}, u, { s: u.s + o, e: u.e + o, word: u.word + w }));
+    ph += r.phonemes; w += r.spans.length;
+  }
+  return { phonemes: ph, spans, units };
+}
+/* النطق المتوقع لكلمات الآية [from,to) لمن ابتدأ عند from ووقف عند to */
+function pieceRef(ay, from, to) {
+  const B = ay.b;
+  let bs = 0; for (const x of B) if (x <= from) bs = x;
+  if (B.includes(to)) return sliceRef(refOf(ay, 'r', bs, to), from - bs, to - bs);
+  let be = ay.w.length; for (let i = B.length - 1; i >= 0; i--) if (B[i] >= to) be = B[i];
+  const seg = refOf(ay, 'r', bs, be);
+  let iso = refOf(ay, 'i', to - 1);
+  if (!iso) return sliceRef(seg, from - bs, to - bs);
+  if (to - 1 === from) return iso;
+  const head = sliceRef(seg, from - bs, to - 1 - bs), wsl = sliceRef(seg, to - 1 - bs, to - bs);
+  // همزة الوصل تُنطق في الابتداء فقط
+  if (iso.phonemes[0] === 'ء' && HARAKAT.has(iso.phonemes[1]) && wsl.phonemes[0] !== 'ء') iso = dropHead(iso, 2);
+  return catRefs([head, iso]);
+}
+
+/* الجلسة: قائمة الآيات، وكل آية {s,a,ay} حيث ay بيانات tj */
+function Tracker(ayat) {
+  this.A = []; this.off = []; this.N = 0; this.pos = 0;
+  for (const x of ayat) this.add(x);
+}
+Tracker.prototype.add = function (x) { this.A.push(x); this.off.push(this.N); this.N += x.ay.w.length; };
+Tracker.prototype.where = function (g) { // كلمة عامة → [رقم الآية في الجلسة، رقم الكلمة]
+  let lo = 0, hi = this.off.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.off[m] <= g) lo = m; else hi = m - 1; }
+  return [lo, g - this.off[lo]];
+};
+/* سلسلة المرجع (وصلًا داخل الآية ووقفًا عند آخرها) بين كلمتين عامتين */
+Tracker.prototype.stream = function (lo, hi) {
+  let ph = ''; const cw = [], ws = [];
+  for (let g = lo; g < hi;) {
+    const [ai, k] = this.where(g), ay = this.A[ai].ay, n = ay.w.length, full = refOf(ay, 'r', 0, n);
+    const e = Math.min(n, k + (hi - g));
+    for (let t = k; t < e; t++) {
+      const [x, y] = full.spans[t]; ws.push(ph.length);
+      ph += full.phonemes.slice(x, y); for (let c = x; c < y; c++) cw.push((g - k) + t);
+    }
+    g += e - k;
+  }
+  return { ph, cw, ws }; // ws[i]: بداية الكلمة lo+i في السلسلة
+};
+/* محاذاة مرنة: أين يقع ما سُمع في السلسلة؟ (بداية عند حدود كلمة، مع كلفة للقفز والتكرار) */
+Tracker.prototype.locate = function (heard, o = {}) {
+  heard = heard.replace(/ /g, '');
+  const back = o.back ?? 12, ahead = o.ahead ?? 320, pos = this.pos;
+  const lo = Math.max(0, pos - back), hi = Math.min(this.N, pos + ahead);
+  if (!heard.length || lo >= hi) return null;
+  const { ph, cw, ws } = this.stream(lo, hi), L = ph.length, m = heard.length;
+  const startPen = g => g === pos ? 0 : g < pos ? 1 + 0.25 * (pos - g) : 2 + 0.15 * Math.min(60, g - pos);
+  const isStart = new Float64Array(L + 1).fill(Infinity);
+  ws.forEach((c, i) => { isStart[c] = Math.min(isStart[c], startPen(lo + i)); });
+  let prev = new Float64Array(L + 1), cur = new Float64Array(L + 1), po = new Int32Array(L + 1), co = new Int32Array(L + 1);
+  for (let j = 0; j <= L; j++) {
+    const a = isStart[j], b = j ? prev[j - 1] + 1 : Infinity;
+    if (a <= b) { prev[j] = a; po[j] = j; } else { prev[j] = b; po[j] = po[j - 1]; }
+  }
+  for (let i = 1; i <= m; i++) {
+    const hc = heard.charCodeAt(i - 1);
+    cur[0] = prev[0] + 1; co[0] = po[0];
+    for (let j = 1; j <= L; j++) {
+      let v = prev[j - 1] + (ph.charCodeAt(j - 1) === hc ? 0 : 1), org = po[j - 1];
+      const ins = prev[j] + 1; if (ins < v) { v = ins; org = po[j]; }
+      const del = cur[j - 1] + 1; if (del < v) { v = del; org = co[j - 1]; }
+      cur[j] = v; co[j] = org;
+    }
+    let t = prev; prev = cur; cur = t; const t2 = po; po = co; co = t2;
+  }
+  const wEnd = new Uint8Array(L + 1); for (let i = 0; i < ws.length; i++) wEnd[i + 1 < ws.length ? ws[i + 1] : L] = 1;
+  let best = Infinity, bj = -1;
+  for (let j = 1; j <= L; j++) { const v = prev[j] + (wEnd[j] ? 0 : 0.5); if (v < best) { best = v; bj = j; } }
+  if (bj < 0) return null;
+  const sc = po[bj], x = cw[Math.min(sc, L - 1)], y = cw[bj - 1];
+  const raw = prev[bj] - (isStart[sc] < Infinity ? isStart[sc] : 0);
+  return { x, y, cost: raw, ratio: raw / Math.max(m, 1), len: m };
+};
+/* النطق المتوقع للكلمات العامة [x..y] كما قُرئت في نَفَس واحد */
+Tracker.prototype.breathRef = function (x, y) {
+  const parts = [], words = [], glob = [], ends = [];
+  for (let g = x; g <= y;) {
+    const [ai, k] = this.where(g), ay = this.A[ai].ay, n = ay.w.length, e = Math.min(n, k + (y - g + 1));
+    parts.push(pieceRef(ay, k, e));
+    for (let t = k; t < e; t++) { words.push(ay.w[t]); glob.push(g + t - k); }
+    ends.push(words.length - 1);
+    g += e - k;
+  }
+  const r = catRefs(parts);
+  return Object.assign(r, { words, index: glob, ends });
+};
+/* نَفَس جديد: يحدد موضعه ويحكم عليه. يعيد {skipped:[g...], words:[{g, ok, notes...}], x, y} */
+Tracker.prototype.process = function (h, o = {}) {
+  const L = this.locate(h.heard, o);
+  if (!L) return { empty: true };
+  const res = { x: L.x, y: L.y, ratio: L.ratio, skipped: [], words: [], from: this.pos };
+  if (L.ratio > (o.maxRatio ?? 0.55)) { res.unclear = true; return res; }
+  let x = L.x;
+  // قفز قصير داخل الآية نفسها: نحكم من موضعه، ويقرر محرك القواعد أهي كلمات ساقطة أم مقروءة خطأً
+  if (x > this.pos && x - this.pos <= 3 && this.where(x)[0] === this.where(this.pos)[0]) x = this.pos;
+  if (x > this.pos) for (let g = this.pos; g < x; g++) res.skipped.push(g);
+  res.x = x;
+  const ref = this.breathRef(x, L.y);
+  const out = listen(ref, h.heard, { probs: h.probs, times: h.times, tempo: o.tempo, minProb: o.minProb ?? 0.3, minProbJali: o.minProbJali ?? 0.7 });
+  out.forEach((w, i) => { w.g = ref.index[i]; if (w.t === undefined && h.times) { const [a, b] = w.hspan; w.t = b > a ? [h.times[a] ?? 0, h.times[Math.min(b, h.times.length - 1)] ?? 0] : null; } });
+  res.words = out;
+  this.pos = Math.max(this.pos, L.y + 1);
+  return res;
+};
+
 const API = { CFG, init, analyze, hear, listen, recited, unpack, join, logMel, levDistance, editops, opcodes, ready: () => !!SESSION,
+  Tracker, pieceRef, sliceRef, catRefs, loadSurah, hearChunk, splitAudio,
   _set: (ort, session, ph) => { ORT = ort; SESSION = session; PH = ph; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 root.Tajweed = API;

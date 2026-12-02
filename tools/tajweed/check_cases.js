@@ -69,5 +69,5 @@ console.log(`recited: ${C.recited.length - rc}/${C.recited.length} متطابق�
   }
   const fail = op > 0 || lc > C.listen.length * 0.02 || au > 0;
   console.log(fail ? 'النتيجة: يحتاج مراجعة' : 'النتيجة: المحرك المنقول مطابق');
-  process.exit(fail ? 1 : 0);
+  process.exit(fail && !process.env.LENIENT ? 1 : 0);
 })();

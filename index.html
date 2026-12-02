@@ -50,7 +50,9 @@ input[type=range]{width:100%;height:40px}
 #words .w{border-radius:6px;padding:0 3px}
 #words .ok{color:var(--good)}#words .err,#words .om{color:var(--bad);text-decoration:underline}
 #words .fix,#words .hint{color:var(--acc)}#words .cur{outline:2px dashed var(--acc)}
-#words .given{color:var(--mute)}
+#words .given,#words .nh{color:var(--mute)}
+#words .tj{color:var(--acc);text-decoration:underline dotted}
+#tjNotes{font-size:18px;margin:4px 0}#tjNotes li{margin:2px 0}
 #alert{font-size:24px;font-weight:700;color:var(--bad);min-height:1.6em}
 #alert.okmsg{color:var(--good)}
 #raw{font-size:15px;color:var(--mute)}
@@ -148,8 +150,9 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
     <p id="info"></p>
     <div id="words" aria-hidden="false"></div>
     <div id="alert" aria-live="off" aria-atomic="true"></div>
+    <ul id="tjNotes"></ul>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
-    <p class="stats"><span>صحيح: <b id="cOk">0</b></span><span>أخطاء: <b id="cErr">0</b></span><span>سقط: <b id="cOm">0</b></span><span>تلقين: <b id="cHint">0</b></span><span>الدقة: <b id="cAcc">—</b></span><span>التقدم: <b id="cPos">0/0</b></span></p>
+    <p class="stats"><span>صحيح: <b id="cOk">0</b></span><span>أخطاء: <b id="cErr">0</b></span><span>سقط: <b id="cOm">0</b></span><span>تجويد: <b id="cTj">0</b></span><span>تلقين: <b id="cHint">0</b></span><span>الدقة: <b id="cAcc">—</b></span><span>التقدم: <b id="cPos">0/0</b></span></p>
     <p id="raw" hidden></p>
     <div class="ctl">
       <button id="bPause" class="pri">إيقاف مؤقت</button>
@@ -263,7 +266,10 @@ ol.feat{columns:2 300px;font-size:16px}ol.feat li{break-inside:avoid;margin-bott
     <div class="ctl"><button id="profAdd">إضافة</button></div>
   </div>
   <div class="card"><h3>الاستماع والمقارنة</h3>
-    <label for="s_lang">لهجة التعرف على الكلام</label>
+    <label for="s_eng">محرك التسميع</label>
+    <select id="s_eng"><option value="tj">محرك التجويد على الجهاز: يصحح الحروف والحركات والتجويد وترك الآيات والكلمات، ويعمل دون إنترنت (مستحسن)</option><option value="sr">التعرف على الكلام من جوجل: يصحح الكلمات فقط ويحتاج إنترنت</option></select>
+    <label class="chk"><input type="checkbox" id="s_tjKhafi"> نبّهني أثناء التسميع على اللحن الخفي أيضًا (المدود والغنن والإخفاء والإدغام والقلقلة)، لا الجلي فقط</label>
+    <label for="s_lang">لهجة التعرف على الكلام (لمحرك جوجل)</label>
     <select id="s_lang"><option value="ar-SA">العربية — السعودية</option><option value="ar-EG">العربية — مصر</option><option value="ar-AE">العربية — الإمارات</option><option value="ar-JO">العربية — الأردن</option><option value="ar-KW">العربية — الكويت</option><option value="ar-MA">العربية — المغرب</option></select>
     <label for="s_th">درجة التشدد في المقارنة</label>
     <select id="s_th" data-num><option value="0.55">متساهل جدًا</option><option value="0.65">متساهل</option><option value="0.75">متوسط (مستحسن)</option><option value="0.85">دقيق</option><option value="1">حرفي تمامًا</option></select>
@@ -517,7 +523,7 @@ if(NB){
 }
 const copyTxt=t=>NB?(NB.copyText(t),Promise.resolve()):navigator.clipboard.writeText(t);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const DEF={lang:'ar-SA',th:0.75,look:3,onErr:'wait',maxAtt:2,hint:7,fast:true,muteWhileSpeak:true,raw:false,tts:true,voice:'',rate:0.9,msg:'full',vib:true,beep:true,chime:false,announce:false,reciterOnErr:false,recCmp:false,reciter:'Husary_128kbps',listenFirst:0,ayahByAyah:false,cont:false,quizRounds:10,quizWords:3,limit:0,goal:20,script:'simple',font:30,theme:'auto',wake:true};
+const DEF={eng:'tj',tjKhafi:true,lang:'ar-SA',th:0.75,look:3,onErr:'wait',maxAtt:2,hint:7,fast:true,muteWhileSpeak:true,raw:false,tts:true,voice:'',rate:0.9,msg:'full',vib:true,beep:true,chime:false,announce:false,reciterOnErr:false,recCmp:false,reciter:'Husary_128kbps',listenFirst:0,ayahByAyah:false,cont:false,quizRounds:10,quizWords:3,limit:0,goal:20,script:'simple',font:30,theme:'auto',wake:true};
 const ld=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let SET=Object.assign({},DEF,ld('ghared:set')||{});
@@ -655,13 +661,13 @@ async function recStart(raw){
   RA.ratio=RA.ctx.sampleRate/A16;RA.ch=[];RA.len=0;RA.acc=0;RA.cnt=0;RA.ph=0;RA.flat=null;
   RA.node.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0),out=new Float32Array(Math.ceil(x.length/RA.ratio)+2);let k=0,ss=0;
     for(let i=0;i<x.length;i++){const v=x[i];RA.acc+=v;RA.cnt++;RA.ph+=1;ss+=v*v;if(RA.ph>=RA.ratio){out[k++]=RA.acc/RA.cnt;RA.acc=0;RA.cnt=0;RA.ph-=RA.ratio}}
-    if(RA.len<A16*1200){RA.ch.push(out.slice(0,k));RA.len+=k;RA.flat=null}
+    if(RA.sink){try{RA.sink(out.subarray(0,k))}catch(e){console.error(e)}}else if(RA.len<A16*1200){RA.ch.push(out.slice(0,k));RA.len+=k;RA.flat=null}
     if(RA.hook)RA.hook(Math.sqrt(ss/x.length))};
   RA.src.connect(RA.node);RA.node.connect(RA.ctx.destination);RA.on=true;return true;
 }
 const recNow=()=>RA.len/A16;
 function recAll(){if(!RA.flat){const f=new Float32Array(RA.len);let o=0;for(const c of RA.ch){f.set(c,o);o+=c.length}RA.flat=f}return RA.flat}
-function recStop(){if(!RA.on)return;RA.on=false;RA.hook=null;try{RA.node.disconnect();RA.src.disconnect()}catch(e){}try{RA.st.getTracks().forEach(t=>t.stop())}catch(e){}try{RA.ctx.close()}catch(e){}}
+function recStop(){if(!RA.on)return;RA.on=false;RA.hook=null;RA.sink=null;try{RA.node.disconnect();RA.src.disconnect()}catch(e){}try{RA.st.getTracks().forEach(t=>t.stop())}catch(e){}try{RA.ctx.close()}catch(e){}}
 
 /* ---------- المقارنة الصوتية بتلاوة الحصري ---------- */
 function down(x,sr){const r=sr/A16,n=Math.floor(x.length/r),o=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.floor(i*r),b=Math.min(x.length,Math.floor((i+1)*r));let s=0;for(let k=a;k<b;k++)s+=x[k];o[i]=s/Math.max(1,b-a)}return o}
@@ -738,17 +744,25 @@ async function mcStop(){if(!MC)return;const m=MC;MC=null;const x=recAll().slice(
 
 /* ---------- مصحح التجويد (محرك HisnLabs) ---------- */
 const TJ=window.Tajweed||null;
-if(TJ){TJ.CFG.ortBase='ort/';TJ.CFG.model='tajweed/model-int8.onnx';TJ.CFG.refs='tj/';TJ.CFG.phonemes=["ء","ب","ت","ث","ج","ح","خ","د","ذ","ر","ز","س","ش","ص","ض","ط","ظ","ع","غ","ف","ق","ك","ل","م","ن","ه","و","ي","ا","ۦ","ۥ","َ","ُ","ِ","۪","ـ","ٲ","ڇ","ں","۾","ۜ","ؙ"]}
+if(TJ){TJ.CFG.ortBase='ort/';TJ.CFG.models=['tajweed/model-fp32.onnx','tajweed/model-int8.onnx'];TJ.CFG.model='tajweed/model-fp32.onnx';TJ.CFG.refs='tj/';TJ.CFG.phonemes=["ء","ب","ت","ث","ج","ح","خ","د","ذ","ر","ز","س","ش","ص","ض","ط","ظ","ع","غ","ف","ق","ك","ل","م","ن","ه","و","ي","ا","ۦ","ۥ","َ","ُ","ِ","۪","ـ","ٲ","ڇ","ں","۾","ۜ","ؙ"]}
 const J={rec:null,tempo:[],last:null,res:[]};
 function jSurahChanged(){const n=Q[+$('jSurah').value-1].ay.length;$('jA').max=n;$('jA').value=cl(+$('jA').value||1,1,n);jShow()}
 function jRef(){const s=+$('jSurah').value,a=cl(+$('jA').value||1,1,Q[s-1].ay.length);return[s,a]}
 function jShow(){if(!Q)return;const[s,a]=jRef();$('jText').textContent=AY(s,a)[0]}
 function jMove(d){if(J.rec)return;const s=+$('jSurah').value,n=Q[s-1].ay.length;let a=jRef()[1]+d;if(a<1||a>n){const ns=s+(a<1?-1:1);if(ns<1||ns>114)return;$('jSurah').value=ns;jSurahChanged();a=a<1?Q[ns-1].ay.length:1}$('jA').value=a;jShow();$('jOut').innerHTML='';const[S2,A2]=jRef();sr(`${SN(S2)} الآية ${A2}`)}
-async function jEngine(){
-  if(!TJ)throw new Error('محرك التجويد غير موجود في هذه النسخة.');
-  if(TJ.ready())return;
-  await TJ.init(m=>{$('jMsg').textContent=m});
-}
+/* النموذج يعمل في خيط مستقل (Worker)، وإن تعذر ففي الخيط الرئيس */
+const TW={w:null,id:0,cb:{},ok:false,local:false,p:null,
+  call(t,d,on){return new Promise((res,rej)=>{const id=++TW.id;TW.cb[id]={res,rej,on};const tr=d&&d.x?[d.x.buffer]:[];TW.w.postMessage(Object.assign({t,id},d),tr)})},
+  init(on){if(TW.ok)return Promise.resolve();if(TW.p)return TW.p;TW.p=(async()=>{
+    if(!TJ)throw new Error('محرك التجويد غير موجود في هذه النسخة.');
+    try{if(!TW.w&&window.Worker){TW.w=new Worker('tajweed-worker.js');TW.w.onmessage=e=>{const m=e.data,c=TW.cb[m.id];if(!c)return;if(m.t==='msg'){c.on&&c.on(m.msg);return}delete TW.cb[m.id];m.t==='ok'?c.res(m.r):c.rej(new Error(m.e))};
+        TW.w.onerror=ev=>{ev.preventDefault&&ev.preventDefault();Object.values(TW.cb).forEach(c=>c.rej(new Error('تعذر تشغيل الخيط المستقل')));TW.cb={}}}
+      if(TW.w){await TW.call('init',{cfg:{ortBase:TJ.CFG.ortBase,models:TJ.CFG.models,model:TJ.CFG.model,refs:TJ.CFG.refs,phonemes:TJ.CFG.phonemes}},on);TW.ok=true;return}}
+    catch(e){try{TW.w&&TW.w.terminate()}catch(x){}TW.w=null}
+    await TJ.init(on);TW.local=true;TW.ok=true})();
+    return TW.p.finally(()=>{TW.p=null})},
+  hear(x){return TW.local?TJ.hear(x):TW.call('hear',{x})}};
+async function jEngine(){await TW.init(m=>{$('jMsg').textContent=m})}
 async function jToggle(){
   if(J.rec){jStop();return}
   const[s,a]=jRef();mStop();unlockAudio();if(S&&!S.finished)finish('stop',true);
@@ -765,7 +779,7 @@ async function jStop(){const R=J.rec;if(!R)return;J.rec=null;const x=recAll().sl
   if(x.length<A16*0.8||!R.started){$('jMsg').textContent='التسجيل قصير جدًا أو صامت، أعد المحاولة.';sr($('jMsg').textContent);return}
   $('jMsg').textContent='جارٍ تحليل التلاوة…';await new Promise(r=>setTimeout(r,30));
   const T0=jTrim(x);let r;
-  try{r=await TJ.analyze(R.s,R.a,T0.y,{tempo:J.tempo})}catch(e){$('jMsg').textContent='تعذر التحليل: '+(e&&e.message||e);sr($('jMsg').textContent);return}
+  try{r=await TJ.analyze(R.s,R.a,T0.y.slice(),{tempo:J.tempo,hear:x=>TW.hear(x)})}catch(e){$('jMsg').textContent='تعذر التحليل: '+(e&&e.message||e);sr($('jMsg').textContent);return}
   r.pcm=T0.y;J.last=r;const id=J.res.push(r)-1;if(J.res.length>20){J.res[J.res.length-21]=null}
   jRender(r,id);
 }
@@ -790,6 +804,125 @@ function jRender(r,id){
   else if($('jAuto').checked&&!bad.length)jMove(1);
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tj]');if(!b)return;const[id,k]=b.dataset.tj.split(':').map(Number);const r=J.res[id];if(!r)return;const w=r.words[k];if(!w||!w.t)return;playPCM(r.pcm,Math.max(0,(w.t[0]-0.25)*A16),(w.t[1]+0.3)*A16)});
+
+/* ---------- التسميع بمحرك التجويد: كل نَفَس يُكتب حرفًا حرفًا، ويُحدَّد موضعه في المقطع، ويُحكم عليه ---------- */
+const TQA=[];let TQA_LEN=0;
+async function tqBegin(){
+  alertMsg('جارٍ تجهيز محرك التسميع…',false,true);
+  try{await TW.init(m=>alertMsg(m,false,true))}catch(e){
+    if(SR){SET.eng='sr';alertMsg('تعذر تشغيل محرك التجويد، فسأستعمل التعرف على الكلام. السبب: '+(e&&e.message||e),true);S.tj=null;return true}
+    alertMsg('تعذر تشغيل محرك التسميع: '+(e&&e.message||e),true);finish('stop',true);return false}
+  TQA.length=0;TQA_LEN=0;
+  S.tj={tr:new TJ.Tracker([]),q:[],run:false,live:false,resync:false,tempo:[],closing:false,v:tqVad(),tail:new Float32Array(0)};
+  const ok=await recStart(true);
+  if(!ok){alertMsg('تعذر فتح الميكروفون. اسمح به من إعدادات الجهاز ثم ابدأ من جديد.',true);S.tj=null;finish('stop',true);return false}
+  RA.sink=tqFeed;alertMsg('');return true;
+}
+function tqVad(){return{on:false,pre:[],buf:[],en:[],hist:[],floor:1e-6,run:0,sp:0,sil:0,cnt:0,forced:false}}
+function tqPause(){const T=S&&S.tj;if(!T)return;if(T.live){const V=T.v;if(V.on&&V.sp>10)T.resync=true;T.v=tqVad()}T.live=false;S.recOn=false;setLive(false)}
+function tqResume(){const T=S&&S.tj;if(!T||!S.active||S.paused||S.busy||S.finished)return;clearTimeout(T.rt);T.rt=setTimeout(()=>{if(!S||S.tj!==T||S.paused||S.busy||S.finished)return;T.live=true;S.recOn=true;S.lastProg=Date.now();setLive(true)},250)}
+function tqFeed(x){
+  const T=S&&S.tj;if(!T||!T.live)return;
+  let a=x;if(T.tail.length){a=new Float32Array(T.tail.length+x.length);a.set(T.tail);a.set(x,T.tail.length)}const F=320;let i=0;
+  for(;i+F<=a.length;i+=F){const f=a.slice(i,i+F);let e=0;for(let k=0;k<F;k++)e+=f[k]*f[k];e/=F;tqFrame(T,f,e)}
+  T.tail=a.slice(i);
+}
+function tqFrame(T,f,e){
+  const V=T.v;V.hist.push(e);if(V.hist.length>500)V.hist.shift();
+  if(++V.cnt%25===0){const h=V.hist.slice().sort((x,y)=>x-y);V.floor=Math.max(h[Math.floor(h.length*0.1)],1e-7)}
+  const th=Math.max(V.floor*8,3e-6),sp=e>th;
+  if(!V.on){V.pre.push([f,e]);if(V.pre.length>15)V.pre.shift();if(sp){if(++V.run>=3){V.on=true;V.buf=V.pre.slice();V.pre=[];V.sp=V.run;V.sil=0;V.forced=false}}else V.run=0;return}
+  V.buf.push([f,e]);
+  if(sp){V.sp++;V.sil=0;S.lastProg=Date.now()}else V.sil++;
+  if(V.sil>=30){if(V.sp>=20)tqCut(T,V.buf.length-V.sil+8,false);else{V.on=false;V.buf=[];V.run=0}return}
+  if(V.buf.length>=1200){let b=V.buf.length-20,bv=Infinity;for(let k=V.buf.length-300;k<V.buf.length-10;k++){let q=0;for(let d=-5;d<=5;d++)q+=V.buf[Math.max(0,Math.min(V.buf.length-1,k+d))][1];if(q<bv){bv=q;b=k}}tqCut(T,b,true)}
+}
+function tqCut(T,n,forced){
+  const V=T.v,part=V.buf.slice(0,n),rest=V.buf.slice(n);
+  const x=new Float32Array(part.length*320);part.forEach(([f],k)=>x.set(f,k*320));
+  T.q.push({x,fs:V.forced,fe:forced,res:T.resync});T.resync=false;
+  if(forced){V.buf=rest;V.forced=true;V.sp=0;V.sil=0}else{V.on=false;V.buf=[];V.pre=[];V.run=0;V.sp=0;V.sil=0}
+  tqLoop(T);
+}
+async function tqSync(T){
+  for(let i=T.tr.A.length;i<S.ayahs.length;i++){const A=S.ayahs[i],sj=await TJ.loadSurah(A.s);T.tr.add({s:A.s,a:A.a,ai:i,ay:sj.a[A.a-1]})}
+}
+function tqToS(T,g){if(g>=T.tr.N)return S.words.length;const[i,k]=T.tr.where(g),A=S.ayahs[i],nS=A.en-A.st+1,nT=T.tr.A[i].ay.w.length;return A.st+(nS===nT?k:Math.min(nS-1,Math.floor(k*nS/nT)))}
+function tqFromS(T,p){if(p>=S.words.length)return T.tr.N;const w=S.words[p],A=S.ayahs[w.ai],nS=A.en-A.st+1,nT=T.tr.A[w.ai].ay.w.length;return T.tr.off[w.ai]+(nS===nT?w.wi:Math.min(nT-1,Math.floor(w.wi*nT/nS)))}
+async function tqLoop(T){
+  if(T.run)return;T.run=true;
+  try{while(T.q.length){const c=T.q.shift();if(!S||S.tj!==T)return;await tqBreath(T,c)}}
+  catch(e){console.error(e);alertMsg('خطأ في التحليل: '+(e&&e.message||e),true)}
+  finally{T.run=false;if(T.drain&&!T.q.length){const d=T.drain;T.drain=null;d()}}
+}
+function tqClose(s0,quick){const T=s0.tj;if(!T)return Promise.resolve();
+  const V=T.v;if(!quick&&T.live&&V.on&&V.sp>=20)tqCut(T,V.buf.length,false);T.live=false;RA.sink=null;recStop();
+  if(quick){T.q.length=0;return Promise.resolve()}
+  if(!T.run&&!T.q.length)return Promise.resolve();
+  alertMsg('جارٍ تحليل آخر ما قرأت…',false,true);
+  return new Promise(res=>{T.drain=res;setTimeout(res,20000)})}
+function tqPlay(au){const c=TQA[au[0]];if(!c)return;const f=Float32Array.from(c,v=>v/32767);playPCM(f,Math.max(0,(au[1]-0.25)*A16),(au[2]+0.35)*A16)}
+async function tqBreath(T,c){
+  await tqSync(T);
+  if(S.pos>=S.words.length&&!S.quiz)return;
+  const h=await TW.hear(c.x.slice());
+  if(!S||S.tj!==T||S.finished&&!T.closing)return;
+  if(SET.raw)$('raw').textContent='سمعت: '+h.heard;
+  if(!h.heard||h.heard.length<4)return;
+  await tqSync(T);
+  let ci=-1;if(TQA_LEN<A16*60*40){ci=TQA.push(Int16Array.from(c.x,v=>Math.max(-32767,Math.min(32767,v*32767))))-1;TQA_LEN+=c.x.length}
+  T.tr.pos=tqFromS(T,S.pos);
+  const r=T.tr.process(h,{tempo:T.tempo,back:14,ahead:400});
+  if(r.empty)return;
+  const E=S.words,say=[],box=[];let jali=false,khafi=false;
+  if(r.unclear){const cw=E[Math.min(S.pos,E.length-1)];if(h.heard.length>14&&!c.res&&cw&&cw.wi>0){const w=E[Math.min(S.pos,E.length-1)];alertMsg(`لم أتبيّن قراءتك. أعد من «${w?w.d:''}»`,true);vib('err');if(SET.tts)busy(()=>speak('لم أتبين، أعد'))}return}
+  // الكلمات والآيات المتروكة
+  if(r.skipped.length){
+    const ps=[...new Set(r.skipped.map(g=>tqToS(T,g)))].filter(p=>E[p]&&E[p].st!=='given');
+    if(c.res&&r.skipped.length<=14){ps.forEach(p=>{if(!E[p].st)E[p].st='nh'})}
+    else if(ps.length){
+      const byA=new Map();ps.forEach(p=>{const ai=E[p].ai;if(!byA.has(ai))byA.set(ai,[]);byA.get(ai).push(p)});
+      for(const[ai,list]of byA){const A=S.ayahs[ai],whole=list.length===A.en-A.st+1;list.forEach(p=>{E[p].st='om';E[p].tn=null});
+        const txt=list.map(p=>E[p].d).join(' ');
+        S.errs.push({type:whole?'ay':'om',s:A.s,a:A.a,exp:whole?AY(A.s,A.a)[0]:txt,heard:''});
+        const m=whole?`تركتَ الآية ${ar(A.a)} من ${SN(A.s)}`:`سقط منك: «${txt}»`;box.push(m);say.push(whole?`تركت الآية ${A.a}`:'سقط منك: '+txt)}
+      jali=true}
+  }
+  // الحكم على كل كلمة في النَّفَس
+  let firstBad=-1;const pend=[];
+  for(const w of r.words){
+    const p=tqToS(T,w.g),x=E[p];if(!x||x.st==='given')continue;
+    const notes=w.notes,miss=notes.some(n=>n.rule==='word'),jl=notes.some(n=>n.severity==='jali'),kh=notes.length&&!jl;
+    const prev=x.st;
+    x.tn=notes.length?notes.map(n=>jMsgOf(n)):null;x.aud=ci>=0&&w.t?[ci,w.t[0],w.t[1]]:null;
+    if(miss){x.st='om'}else if(jl){x.st='err'}else if(kh&&SET.tjKhafi){x.st='tj'}else{x.st=(prev==='err'||prev==='om'||x.att>0)?'fix':(x.hinted?'hint':'ok')}
+    if(c.fs&&w===r.words[0]&&!miss&&!jl)x.st=x.st==='tj'?'ok':x.st;
+    if(c.fe&&w===r.words[r.words.length-1]&&(jl||kh)&&!miss){x.st='ok';x.tn=null}
+    if(!x.tn||(x.st==='ok'||x.st==='fix'||x.st==='hint'))continue;
+    const A=S.ayahs[x.ai];
+    if(x.st==='om'){pend.push([p,{type:'om',s:A.s,a:A.a,exp:x.d,heard:'',aud:x.aud},`سقطت كلمة «${x.d}»`,'سقطت: '+x.d]);jali=true}
+    else{pend.push([p,{type:x.st==='err'?'err':'tj',s:A.s,a:A.a,exp:x.d,heard:x.tn.join('؛ '),aud:x.aud},`${x.st==='err'?'خطأ':'تجويد'} في «${x.d}»: ${x.tn.join('؛ ')}`,`في ${x.d}: ${x.tn.join('، ')}`]);if(x.st==='err')jali=true;else khafi=true}
+    if(firstBad<0&&(x.st==='err'||x.st==='om'))firstBad=p;
+  }
+  // الانتقال
+  const np=Math.min(tqToS(T,T.tr.pos),E.length);
+  const back=SET.onErr==='wait'&&firstBad>=0&&E[firstBad].att+1<SET.maxAtt;
+  if(firstBad>=0)E[firstBad].att++;
+  for(const[p,e,b,t]of pend){if(back&&p>firstBad)continue;if(back&&p===firstBad)e.type='try';S.errs.push(e);box.push(b);say.push(t)}
+  if(back){for(let p=firstBad;p<np;p++)if(E[p].st!=='given')E[p].st='';S.pos=firstBad}
+  else S.pos=Math.max(S.pos,np);
+  S.lastProg=Date.now();S.hintLvl=0;
+  // إعلان
+  $('tjNotes').innerHTML=box.map(t=>`<li>${esc(t)}</li>`).join('');
+  if(box.length){
+    alertMsg(box[0]+(box.length>1?` (و${ar(box.length-1)} ${box.length-1>2&&box.length-1<11?'ملاحظات':'ملاحظة'} أخرى)`:'')+(back?` — أعد من «${E[firstBad].d}»`:''),jali||khafi);
+    if(SET.beep)tone(jali?220:440,jali?300:150);vib(jali?'err':'hint');
+    if(SET.tts){let t=say.slice(0,4).join('. ');if(say.length>4)t+='. وغيرها';if(back)t+='. أعد من '+E[firstBad].d;busy(()=>speak(t))}
+  }else alertMsg('');
+  // الآيات التي اكتملت
+  for(let ai=0;ai<S.ayahs.length;ai++){const A=S.ayahs[ai];if(A.fin)continue;if(A.en<S.pos&&E.slice(A.st,A.en+1).every(w=>w.st)){ayahDone(ai);if(!S||S.finished)break}else if(A.st>=S.pos)break}
+  render();
+}
 
 /* ---------- المصحف المرتل ---------- */
 const M={on:false,list:[],i:0,rep:0,rr:0,au:null,tm:0};
@@ -818,17 +951,19 @@ function newSession(mode,refs,label){return{mode,refs,label,words:[],ayahs:[],po
 function buildWords(refs){S.words=[];S.ayahs=[];refs.forEach(([s,a])=>{const ai=S.ayahs.length,st=S.words.length;ayWords(s,a).forEach((w,wi)=>S.words.push({n:w.n,d:w.d,alt:w.alt,grp:w.grp,s,a,ai,wi,st:'',att:0,hinted:false}));S.ayahs.push({s,a,st,en:S.words.length-1})});S.pos=0}
 async function start(refs,mode,label){
   unlockAudio();
-  if(!SR){alertMsg('متصفحك لا يدعم التعرف على الكلام. استخدم كروم على أندرويد أو الكمبيوتر، أو سفاري على الآيفون.',true);return}
+  const useTJ=SET.eng==='tj'&&!!TJ;
+  if(!useTJ&&!SR){alertMsg('متصفحك لا يدعم التعرف على الكلام. استخدم كروم على أندرويد أو الكمبيوتر، أو سفاري على الآيفون.',true);return}
   mode=mode||$('mode').value;refs=refs||refsFromSel();
   if(!refs.length){sr('لا توجد آيات في هذا الاختيار');return}
   if(S&&!S.finished)finish('stop',true);
   mStop();if(MC){MC=null;recStop()}
   S=newSession(mode,refs,label||$('selInfo').textContent.replace('المقطع: ',''));
   $('report').hidden=true;$('live').hidden=false;$('pick').hidden=true;
-  $('raw').hidden=!SET.raw;$('raw').textContent='';alertMsg('');
+  $('raw').hidden=!SET.raw;$('raw').textContent='';alertMsg('');$('tjNotes').innerHTML='';
+  if(useTJ&&!await tqBegin())return;
   if(mode==='qcont'||mode==='qnext'){S.quiz={round:0,rounds:SET.quizRounds};await wakeOn();return nextRound()}
   buildWords(refs);render();await wakeOn();
-  if(SET.recCmp){if(await recStart()){S.rm=[];S.lastE=0}else sr('تعذر تشغيل تسجيل المقارنة، سيكمل التسميع بدونه')}
+  if(SET.recCmp&&!S.tj){if(await recStart()){S.rm=[];S.lastE=0}else sr('تعذر تشغيل تسجيل المقارنة، سيكمل التسميع بدونه')}
   sr('بدأ التسميع: '+S.label);
   await onAyahStart(0);
   startRec();
@@ -839,6 +974,7 @@ async function onAyahStart(ai){const A=S.ayahs[ai];if(!A)return;if(SET.listenFir
 /* ----- الاستماع ----- */
 function setLive(on){$('dot').classList.toggle('on',on);$('liveState').textContent=on?'يستمع إليك…':(S&&S.paused?'متوقف مؤقتًا':(S&&S.busy?'البرنامج يتكلم…':'متوقف'))}
 function startRec(){
+  if(S&&S.tj)return tqResume();
   if(!S||!S.active||S.paused||S.busy||S.finished||(REC&&S.recOn))return;
   const r=new SR();r.lang=SET.lang;r.continuous=true;r.interimResults=true;r.maxAlternatives=3;REC=r;S.done={};S.prev={};
   r.onstart=()=>{if(r!==REC)return;S.recOn=true;S.lastProg=Date.now();setLive(true)};
@@ -847,7 +983,7 @@ function startRec(){
   r.onend=()=>{if(r!==REC)return;S.recOn=false;setLive(false);if(S.active&&!S.paused&&!S.busy&&!S.finished){const d=S.retryDelay;S.retryDelay=150;setTimeout(startRec,d)}};
   try{r.start()}catch(e){S.paused=true;updPause();sr('اضغط زر الاستئناف لمتابعة الاستماع')}
 }
-function stopRec(){const r=REC;REC=null;if(S)S.recOn=false;if(r){try{r.abort()}catch(e){}}setLive(false)}
+function stopRec(){if(S&&S.tj)tqPause();const r=REC;REC=null;if(S)S.recOn=false;if(r){try{r.abort()}catch(e){}}setLive(false)}
 function busy(fn){const run=async()=>{if(!S)return;const mute=SET.muteWhileSpeak;if(mute){S.busy=true;stopRec();setLive(false)}try{await fn()}finally{if(S){S.busy=false;S.lastProg=Date.now();startRec()}}};S.q=S.q.then(run,run);return S.q}
 
 function scoreAlt(ws){const E=S.words;let p=S.pos,sc=0;for(const w of ws){for(let k=0;k<=2&&p+k<E.length;k++){if(sim(w,E[p+k].n)>=SET.th){sc+=k?0.5:1;p+=k+1;break}}}return sc}
@@ -939,7 +1075,7 @@ function ayahDone(ai){
   const A=S.ayahs[ai];if(A.fin)return;A.fin=true;S.ayDone++;
   if(S.rm&&RA.on){const m=S.rm[ai]||(S.rm[ai]={b:Math.max(S.lastE,recNow()-20)});m.e=recNow()+0.3;S.lastE=Math.max(0,m.e-1)}
   const ws=S.words.slice(A.st,A.en+1).filter(w=>w.st!=='given');
-  const clean=ws.every(w=>w.st==='ok');
+  const clean=ws.every(w=>w.st==='ok'||w.st==='tj');
   const k=A.s+':'+A.a,r=DATA.ay[k]||{e:0,o:0,b:0,due:''};
   if(clean){r.o++;r.b=Math.min(5,r.b+1)}else{r.e++;r.b=0}
   r.due=dayAdd([1,1,3,7,14,30][r.b]);r.last=Date.now();DATA.ay[k]=r;
@@ -991,12 +1127,14 @@ function nextRound(){
   }
 }
 function finish(reason,silent){
-  if(!S||S.finished)return;S.finished=true;S.active=false;stopRec();wakeOff();
+  if(!S||S.finished)return;
+  if(S.tj&&!S.tj.closing){S.tj.closing=true;if(silent){tqClose(S,true);}else{const s0=S;tqClose(s0).then(()=>{if(S===s0)finish(reason,silent)});return}}
+  S.finished=true;S.active=false;stopRec();wakeOff();
   if(RA.on){if(S.rm&&S.rm.some(Boolean))S.pcm=recAll().slice();recStop()}
   if('speechSynthesis' in window&&silent)speechSynthesis.cancel();
-  const W=S.words.filter(w=>w.st&&w.st!=='given');
-  const c={ok:0,fix:0,err:0,om:0,hint:0};W.forEach(w=>c[w.st]=(c[w.st]||0)+1);
-  const tot=W.length,acc=tot?Math.round(c.ok/tot*1000)/10:0;
+  const W=S.words.filter(w=>w.st&&w.st!=='given'&&w.st!=='nh');
+  const c={ok:0,fix:0,err:0,om:0,hint:0,tj:0};W.forEach(w=>c[w.st]=(c[w.st]||0)+1);
+  const tot=W.length,acc=tot?Math.round((c.ok+c.tj)/tot*1000)/10:0,tjAcc=tot?Math.round(c.ok/tot*1000)/10:0;
   const dur=Math.round((Date.now()-S.t0)/1000);
   const grade=acc>=98?'ممتاز':acc>=90?'جيد جدًا':acc>=80?'جيد':acc>=65?'مقبول':'يحتاج مراجعة';
   const errs=S.errs.filter(e=>e.type!=='try'||!S.errs.some(x=>x!==e&&x.s===e.s&&x.a===e.a&&x.exp===e.exp&&x.type==='err'));
@@ -1005,17 +1143,18 @@ function finish(reason,silent){
   $('live').hidden=true;$('pick').hidden=false;
   if(silent||!tot){$('report').hidden=true;return}
   vib('done');
-  const kinds={err:'خطأ',om:'سقط',try:'خطأ صُحّح'};
+  const kinds={err:'خطأ',om:'سقط',try:'خطأ صُحّح',tj:'تجويد',ay:'آية متروكة'};
   const rep=$('report');
   rep.innerHTML=`<h2>تقرير التسميع</h2>
   <p><b>${esc(S.label)}</b></p>
   <p style="font-size:26px;font-weight:700">الدقة ${ar(acc)}٪ — ${grade}</p>
-  <p class="stats"><span>كلمات: <b>${ar(tot)}</b></span><span>آيات: <b>${ar(S.ayDone)}</b></span><span>صحيح من أول مرة: <b>${ar(c.ok)}</b></span><span>صححتها بنفسك: <b>${ar(c.fix)}</b></span><span>أخطاء: <b>${ar(c.err)}</b></span><span>سقط: <b>${ar(c.om)}</b></span><span>تلقين: <b>${ar(c.hint)}</b></span><span>المدة: <b>${fmt(dur)}</b></span></p>
-  ${errs.length?`<h3>المواضع</h3><table><thead><tr><th>الموضع</th><th>النوع</th><th>الصواب</th><th>ما سُمع</th><th></th></tr></thead><tbody>${errs.map((e,i)=>`<tr><td>${esc(SN(e.s))} ${ar(e.a)}</td><td>${kinds[e.type]}</td><td>${esc(e.exp)}</td><td>${esc(e.heard||'—')}</td><td><button data-play="${i}">استمع</button></td></tr>`).join('')}</tbody></table>`:'<p>لا أخطاء — بارك الله فيك.</p>'}
+  <p class="stats"><span>كلمات: <b>${ar(tot)}</b></span><span>آيات: <b>${ar(S.ayDone)}</b></span><span>صحيح من أول مرة: <b>${ar(c.ok)}</b></span><span>صححتها بنفسك: <b>${ar(c.fix)}</b></span><span>أخطاء: <b>${ar(c.err)}</b></span><span>سقط: <b>${ar(c.om)}</b></span>${S.tj?`<span>ملاحظات تجويد: <b>${ar(c.tj)}</b></span><span>سلامة التجويد: <b>${ar(tjAcc)}٪</b></span><span>آيات متروكة: <b>${ar(S.errs.filter(e=>e.type==='ay').length)}</b></span>`:''}<span>تلقين: <b>${ar(c.hint)}</b></span><span>المدة: <b>${fmt(dur)}</b></span></p>
+  ${errs.length?`<h3>المواضع</h3><table><thead><tr><th>الموضع</th><th>النوع</th><th>الصواب</th><th>ما سُمع</th><th></th></tr></thead><tbody>${errs.map((e,i)=>`<tr><td>${esc(SN(e.s))} ${ar(e.a)}</td><td>${kinds[e.type]}</td><td>${esc(e.exp)}</td><td>${esc(e.heard||'—')}</td><td><button data-play="${i}">الصواب</button>${e.aud&&TQA[e.aud[0]]?` <button data-mine="${i}">تلاوتي</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>لا أخطاء — بارك الله فيك.</p>'}
   <div class="ctl">${errs.length?'<button id="rRetry" class="pri">سمّع ما أخطأت فيه الآن</button>':''}<button id="rAgain">أعد نفس المقطع</button><button id="rCopy">انسخ التقرير</button>${S.pcm?'<button id="rCmp">قارن تلاوتي بالحصري آية آية</button>':''}</div><p id="rMsg" class="mute" aria-live="polite"></p><div id="rCmpOut"></div>`;
   rep.hidden=false;rep.focus();
   const ER=errs;
   rep.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const e=ER[+b.dataset.play];playAyah(e.s,e.a)});
+  rep.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>tqPlay(ER[+b.dataset.mine].aud));
   const sameRefs=S.refs,sameMode=S.mode,lab=S.label,PCM=S.pcm,RM=S.rm,AYS=S.ayahs;
   if($('rCmp'))$('rCmp').onclick=async()=>{$('rCmp').disabled=true;const out=$('rCmpOut');out.innerHTML='';const list=AYS.map((A,i)=>({A,m:RM&&RM[i]})).filter(x=>x.m&&x.m.e).slice(0,40);let k=0;
     for(const{A,m}of list){k++;$('rMsg').textContent=`جارٍ مقارنة الآية ${ar(k)} من ${ar(list.length)}…`;const seg=PCM.subarray(Math.floor(Math.max(0,m.b)*A16),Math.min(PCM.length,Math.floor(m.e*A16)));out.insertAdjacentHTML('beforeend',cmpHTML(await compareAyah(A.s,A.a,seg)));await new Promise(z=>setTimeout(z,0))}
@@ -1031,8 +1170,8 @@ const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(
 function alertMsg(t,bad,neutral){const a=$('alert');a.setAttribute('aria-live',SET.announce||bad?'assertive':'off');a.className=neutral?'okmsg':'';a.textContent=t;if(bad&&!SET.announce)sr(t)}
 function render(){
   if(!S)return;const E=S.words,p=S.pos;
-  const W=E.filter(w=>w.st&&w.st!=='given'),ok=W.filter(w=>w.st==='ok').length;
-  $('cOk').textContent=ar(ok);$('cErr').textContent=ar(W.filter(w=>w.st==='err'||w.st==='fix').length);$('cOm').textContent=ar(W.filter(w=>w.st==='om').length);$('cHint').textContent=ar(W.filter(w=>w.st==='hint').length);
+  const W=E.filter(w=>w.st&&w.st!=='given'&&w.st!=='nh'),ok=W.filter(w=>w.st==='ok'||w.st==='tj').length;
+  $('cOk').textContent=ar(ok);$('cErr').textContent=ar(W.filter(w=>w.st==='err'||w.st==='fix').length);$('cOm').textContent=ar(W.filter(w=>w.st==='om').length);$('cTj').textContent=ar(W.filter(w=>w.st==='tj').length);$('cHint').textContent=ar(W.filter(w=>w.st==='hint').length);
   $('cAcc').textContent=W.length?ar(Math.round(ok/W.length*100))+'٪':'—';
   $('cPos').textContent=ar(Math.min(p,E.length))+'/'+ar(E.length);
   $('prog').style.width=(E.length?p/E.length*100:0)+'%';

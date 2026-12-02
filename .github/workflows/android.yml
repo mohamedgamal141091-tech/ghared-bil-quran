@@ -2,7 +2,7 @@ name: بناء تطبيق أندرويد
 
 on:
   push:
-    branches: [main]
+    branches: [main, tasmee-engine]
   workflow_dispatch:
 
 permissions:
@@ -39,7 +39,7 @@ jobs:
         run: |
           A=android/app/src/main/assets
           mkdir -p $A
-          cp index.html tajweed.js manifest.webmanifest icon-192.png icon-512.png $A/
+          cp index.html tajweed.js tajweed-worker.js manifest.webmanifest icon-192.png icon-512.png $A/
           curl -fsSL --retry 3 -o $A/quran-simple.json https://api.alquran.cloud/v1/quran/quran-simple || rm -f $A/quran-simple.json
           curl -fsSL --retry 3 -o $A/quran-uthmani.json https://api.alquran.cloud/v1/quran/quran-uthmani || rm -f $A/quran-uthmani.json
           python3 - <<'PY'
@@ -54,15 +54,24 @@ jobs:
               if os.path.exists(p): os.remove(p)
           PY
 
+      - name: ذاكرة بيانات النطق المتوقع (تُعاد فقط إذا تغير المولّد)
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/assets/tj
+          key: tj-v2-${{ hashFiles('tools/tajweed/build_refs.py', 'third_party/hisnlabs/imam.py') }}
+
       - name: محرك التجويد (HisnLabs) — النموذج والنطق المتوقع لكل آية
         run: |
           set -e
           A=android/app/src/main/assets
           pip install -q "quran-transcript==0.7.1" levenshtein || pip install -q quran-transcript levenshtein
           pip show quran-transcript | grep -m1 Version || true
-          python tools/tajweed/build_refs.py $A/tj $A/quran-uthmani.json
+          if [ -f $A/tj/meta.json ]; then echo "بيانات النطق من الذاكرة"; cat $A/tj/meta.json; else python tools/tajweed/build_refs.py $A/tj $A/quran-uthmani.json; fi
           mkdir -p $A/tajweed
+          # النموذج الكامل الدقة (fp32) هو الأساس، والمضغوط (int8) احتياط للأجهزة ضعيفة الذاكرة
+          curl -fL --retry 3 -o $A/tajweed/model-fp32.onnx https://huggingface.co/Hisnlabs/tajweed-v2/resolve/main/onnx/model-fp32.onnx
           curl -fL --retry 3 -o $A/tajweed/model-int8.onnx https://huggingface.co/Hisnlabs/tajweed-v2/resolve/main/onnx/model-int8.onnx
+          test $(stat -c%s $A/tajweed/model-fp32.onnx) -gt 70000000
           test $(stat -c%s $A/tajweed/model-int8.onnx) -gt 20000000
           cp third_party/hisnlabs/LICENSE $A/tajweed/LICENSE-HisnLabs.txt
           mkdir -p /tmp/ortw && (cd /tmp/ortw && npm pack -q onnxruntime-web@1.31.1 && tar xzf onnxruntime-web-*.tgz)
@@ -81,7 +90,7 @@ jobs:
           pip install -q onnxruntime numpy faster-whisper
           mkdir -p third_party/hisnlabs/onnx /tmp/wav /tmp/n
           cp $A/tajweed/model-int8.onnx third_party/hisnlabs/onnx/
-          for a in 001002 001007 112001 112002 113001 114001; do
+          for a in 001001 001002 001003 001004 001005 001006 001007 112001 112002 113001 114001; do
             curl -fsSL --retry 2 -o /tmp/$a.mp3 https://everyayah.com/data/Husary_128kbps/$a.mp3 && \
             ffmpeg -loglevel error -y -i /tmp/$a.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/wav/husary_$a.wav || true
           done
@@ -93,6 +102,18 @@ jobs:
           V=$(node -p "require('/tmp/ortw/package/package.json').version")
           (cd /tmp/n && npm init -y >/dev/null && npm i -q onnxruntime-web@$V >/dev/null)
           NODE_PATH=/tmp/n/node_modules node tools/tajweed/check_cases.js /tmp/cases.json $A/tj $A/tajweed/model-int8.onnx /tmp/wav
+          echo "== النموذج الكامل الدقة (fp32) على التلاوات نفسها"
+          LENIENT=1 NODE_PATH=/tmp/n/node_modules node tools/tajweed/check_cases.js /tmp/cases.json $A/tj $A/tajweed/model-fp32.onnx /tmp/wav | grep -v "^✗" | tail -25
+          echo "== محرك التسميع"
+          node tools/tajweed/check_tracker.js /tmp/cases.json $A/tj
+          # تلاوة الفاتحة بصوت الحصري مع ترك الآية الرابعة (لاختبار التسميع في المتصفح)
+          ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=16000:cl=mono -t 1.2 -c:a pcm_s16le /tmp/sil.wav
+          : > /tmp/l.txt; for a in 001001 001002 001003 001005 001006 001007; do echo "file '/tmp/wav/husary_$a.wav'" >> /tmp/l.txt; echo "file '/tmp/sil.wav'" >> /tmp/l.txt; done
+          echo "file '/tmp/sil.wav'" >> /tmp/l.txt; echo "file '/tmp/sil.wav'" >> /tmp/l.txt
+          ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l.txt -c:a pcm_s16le /tmp/fatiha_skip4.wav
+          : > /tmp/l2.txt; for a in 001001 001002 001003 001004 001005 001006 001007; do echo "file '/tmp/wav/husary_$a.wav'" >> /tmp/l2.txt; echo "file '/tmp/sil.wav'" >> /tmp/l2.txt; done
+          echo "file '/tmp/sil.wav'" >> /tmp/l2.txt; echo "file '/tmp/sil.wav'" >> /tmp/l2.txt
+          ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l2.txt -c:a pcm_s16le /tmp/fatiha_full.wav
 
       - name: بناء ملف التثبيت
         working-directory: android
@@ -114,6 +135,8 @@ jobs:
           echo "== الحصري: الإخلاص ١"; python $T /tmp/web /tmp/wav/husary_112001.wav 112 1
           echo "== المنشاوي: الفاتحة ٢"; python $T /tmp/web /tmp/wav/minshawy_001002.wav 1 2
           echo "== تلاوة الفاتحة ٧ مع اختيار الآية ٦ (يجب أن يكتشف أخطاء)"; python $T /tmp/web /tmp/wav/husary_001007.wav 1 6
+          echo "== جلسة تسميع: الفاتحة كاملة صحيحة"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_full.wav 1 1 7 "آيات متروكة: ٠"
+          echo "== جلسة تسميع: الفاتحة مع ترك الآية الرابعة"; python tools/tajweed/browser_tasmee.py /tmp/web /tmp/fatiha_skip4.wav 1 1 7 "آيات متروكة: ١" "آية متروكة"
 
       - uses: actions/upload-artifact@v4
         with:

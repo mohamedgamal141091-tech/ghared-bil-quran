@@ -92,6 +92,14 @@ def main():
         h = imam.expected(words[:k]).phonemes + imam.expected(words[k:]).phonemes
         r = imam.recited(words, h)
         cases['recited'].append({'s': s, 'a': a, 'k': k, 'heard': h, 'py_ends': r.ends, 'py_ph': r.phonemes})
+    # التسميع: أنفاس تبدأ وتنتهي في أي موضع (النطق الصحيح الحقيقي للوقف والابتداء)
+    cases['breaths'] = []
+    for s, a in ayat[:200]:
+        words = Aya(s, a).get().uthmani.split(' ')
+        n = len(words)
+        for _ in range(3):
+            f = rnd.randint(0, n - 1); t = rnd.randint(f + 1, n)
+            cases['breaths'].append({'s': s, 'a': a, 'f': f, 't': t, 'heard': imam.expected(words[f:t]).phonemes})
     # تلاوات حقيقية (ملفات wav إن وُجدت): ما يسمعه النموذج الأصلي
     if len(sys.argv) > 2 and os.path.isdir(sys.argv[2]):
         import numpy as np

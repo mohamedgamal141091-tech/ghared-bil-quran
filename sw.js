@@ -1,6 +1,6 @@
 // غرد بالقرآن — عامل الخدمة: يحفظ واجهة التطبيق للعمل دون إنترنت، ويقدّم الصوتيات المنزّلة
-const APP='ghared-app-v3', AUDIO='ghared-audio', FONTS='ghared-fonts';
-const SHELL=['./','./index.html','./tajweed.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const APP='ghared-app-v4', AUDIO='ghared-audio', FONTS='ghared-fonts';
+const SHELL=['./','./index.html','./tajweed.js','./tajweed-worker.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(APP).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ghared-app-')&&k!==APP).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 async function audioResp(req){

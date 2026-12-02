@@ -47,6 +47,7 @@ def surah(job):
     total = nseg = mism = chars = 0
     if True:
         n = Aya(s, 1).get().num_ayat_in_sura
+        if s == 1: print('مثال كلمة منفردة:', imam.expected(['ٱلْمُسْتَقِيمَ']).phonemes, imam.expected(['عَلِيمًا']).phonemes, flush=True)
         ay = []
         for a in range(1, n + 1):
             words = Aya(s, a).get().uthmani.split(' ')
@@ -66,7 +67,12 @@ def surah(job):
                     r = imam.expected(words[x:y])
                     refs[f'{x},{y}'] = pack(r)
                     nseg += 1; chars += len(r.phonemes)
-            ay.append({'w': words, 'b': bnd, 'r': refs})
+            # كل كلمة منفردة (ابتداءً بها ووقفًا عليها): لمن يقف أو يبتدئ في غير موضع وقف
+            iso = []
+            for w in words:
+                try: iso.append(pack(imam.expected([w])))
+                except Exception: iso.append(None)
+            ay.append({'w': words, 'b': bnd, 'r': refs, 'i': iso})
             total += 1
         with open(os.path.join(out, f'{s:03d}.json'), 'w', encoding='utf-8') as f:
             json.dump({'s': s, 'a': ay}, f, ensure_ascii=False, separators=(',', ':'))
