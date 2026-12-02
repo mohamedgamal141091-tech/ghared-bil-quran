@@ -769,11 +769,15 @@ async function jStop(){const R=J.rec;if(!R)return;J.rec=null;const x=recAll().sl
   r.pcm=T0.y;J.last=r;const id=J.res.push(r)-1;if(J.res.length>20){J.res[J.res.length-21]=null}
   jRender(r,id);
 }
+const JV={'َ':'فتحة','ُ':'ضمة','ِ':'كسرة'},JS={'ۥ':'و','ۦ':'ي','ں':'ن','۾':'م','ٲ':'ا','ڇ':'','۪':'','ـ':'','ۜ':'','ؙ':''};
+function jRead(x){x=String(x||'');if(JV[x])return JV[x];if(x==='ڇ')return'القلقلة';let o='';for(const c of x)o+=c in JS?JS[c]:c;o=o.replace(/([اوي])\1+/gu,'$1').replace(/([ء-ي])\1+/gu,'$1ّ');return o.replace(/^[َُِ]+/u,'')||x}
+function jMsgOf(n){if(n.rule==='letter')return`نطقتَ «${jRead(n.heard)}» بدل «${jRead(n.expected)}»`;if(n.rule==='dropped')return`سقط: «${jRead(n.expected)}»`;if(n.rule==='added')return`زيادة: «${jRead(n.heard)}»`;return n.msg}
+const jWords=n=>n===1?'كلمة واحدة':n===2?'كلمتين':`${ar(n)} ${n>=3&&n<=10?'كلمات':'كلمة'}`;
 function jRender(r,id){
-  const kh=$('jKhafi').checked,W=r.words.map(w=>Object.assign({},w,{notes:w.notes.filter(n=>kh||n.severity==='jali')}));
+  const kh=$('jKhafi').checked,W=r.words.map(w=>Object.assign({},w,{notes:w.notes.filter(n=>kh||n.severity==='jali').map(n=>Object.assign({},n,{msg:jMsgOf(n)}))}));
   const bad=W.filter(w=>w.notes.length),jali=W.filter(w=>w.notes.some(n=>n.severity==='jali')).length,khafi=bad.length-jali,okN=W.length-bad.length;
   const pct=W.length?Math.round(100*okN/W.length):0;
-  const sum=bad.length?`${SN(r.s)} الآية ${ar(r.a)}: ${ar(okN)} كلمة سليمة من ${ar(W.length)} (${ar(pct)}٪). ${jali?`لحن جلي في ${ar(jali)} ${jali>2&&jali<11?'كلمات':'كلمة'}`:'لا لحن جلي'}${khafi?`، وملاحظات خفية في ${ar(khafi)}`:''}.`:`${SN(r.s)} الآية ${ar(r.a)}: أحسنت، لم أسمع خطأً في ${ar(W.length)} كلمة.`;
+  const sum=bad.length?`${SN(r.s)} الآية ${ar(r.a)}: السليم ${jWords(okN)} من ${jWords(W.length)} (${ar(pct)}٪). ${jali?`لحن جلي في ${jWords(jali)}`:'لا لحن جلي'}${khafi?`، وملاحظات خفية في ${jWords(khafi)}`:''}.`:`${SN(r.s)} الآية ${ar(r.a)}: أحسنت، لم أسمع خطأً في كلماتها (${jWords(W.length)}).`;
   const li=W.map((w,k)=>{if(!w.notes.length)return'';const sev=w.notes.some(n=>n.severity==='jali');
     return`<li><b>${esc(w.word)}</b>${w.stop?' (وقفتَ عليها)':''} — ${sev?'<b>لحن جلي</b>: ':'ملاحظة: '}${w.notes.map(n=>esc(n.msg)).join('؛ ')}. ${w.t?`<button data-tj="${id}:${k}">أسمعني قراءتي لها</button>`:''}</li>`}).join('');
   const madd=W.filter(w=>w.madd.length).map(w=>`${esc(w.word)}: ${w.madd.map(m=>`${esc(m.name)} ${ar(m.heard)}`).join('، ')}`).join(' · ');

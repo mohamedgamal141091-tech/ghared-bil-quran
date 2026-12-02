@@ -2,7 +2,7 @@ name: بناء تطبيق أندرويد
 
 on:
   push:
-    branches: [main, tajweed-engine]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
