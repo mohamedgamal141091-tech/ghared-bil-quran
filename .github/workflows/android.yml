@@ -59,7 +59,7 @@ jobs:
           set -e
           A=android/app/src/main/assets
           pip install -q "quran-transcript==0.7.1" levenshtein || pip install -q quran-transcript levenshtein
-          pip show quran-transcript | head -2
+          pip show quran-transcript | grep -m1 Version || true
           python tools/tajweed/build_refs.py $A/tj $A/quran-uthmani.json
           mkdir -p $A/tajweed
           curl -fL --retry 3 -o $A/tajweed/model-int8.onnx https://huggingface.co/Hisnlabs/tajweed-v2/resolve/main/onnx/model-int8.onnx
@@ -76,7 +76,7 @@ jobs:
         continue-on-error: true
         run: |
           A=android/app/src/main/assets
-          sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq ffmpeg >/dev/null || pip install -q imageio-ffmpeg
           pip install -q onnxruntime numpy faster-whisper
           mkdir -p third_party/hisnlabs/onnx /tmp/wav /tmp/n
           cp $A/tajweed/model-int8.onnx third_party/hisnlabs/onnx/
