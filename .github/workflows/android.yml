@@ -106,6 +106,15 @@ jobs:
           (cd /tmp/web && zip -qr $GITHUB_WORKSPACE/ghared-web.zip .)
           ls -la ghared-bil-quran.apk ghared-web.zip
 
+      - name: اختبار مصحح التجويد في متصفح كروم (الميكروفون من ملف تلاوة)
+        continue-on-error: true
+        run: |
+          pip install -q playwright
+          T=tools/tajweed/browser_smoke.py
+          echo "== الحصري: الإخلاص ١"; python $T /tmp/web /tmp/wav/husary_112001.wav 112 1
+          echo "== المنشاوي: الفاتحة ٢"; python $T /tmp/web /tmp/wav/minshawy_001002.wav 1 2
+          echo "== تلاوة الفاتحة ٧ مع اختيار الآية ٦ (يجب أن يكتشف أخطاء)"; python $T /tmp/web /tmp/wav/husary_001007.wav 1 6
+
       - uses: actions/upload-artifact@v4
         with:
           name: ghared-bil-quran-apk
