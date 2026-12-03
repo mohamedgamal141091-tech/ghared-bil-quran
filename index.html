@@ -872,20 +872,27 @@ async function tqPartial(T){
   const V=T.v;T.pBusy=true;T.pT=Date.now();
   const n=V.buf.length,x=new Float32Array(n*320);for(let k=0;k<n;k++)x.set(V.buf[k][0],k*320);
   try{
-    await tqSync(T);const t0=Date.now(),h=await TW.hear(x.slice());T.pGap=Math.max(1000,Math.min(4000,1.6*(Date.now()-t0)));
+    await tqSync(T);const t0=Date.now(),h=await TW.hear(x.slice());T.pGap=Math.max(900,Math.min(4000,1.6*(Date.now()-t0)));
     if(!S||S.tj!==T||T.v!==V||!T.live||S.busy||T.run||T.q.length||!h.heard||h.heard.length<8)return;
     T.tr.pos=tqFromS(T,S.pos);
     const r=T.tr.peek(h,{tempo:T.tempo,back:14,ahead:400});
     if(r.empty||r.unclear)return;
     const D=x.length/A16,upto=D-0.7;let k=0;for(const w of r.words){if(w.t&&w.t[1]>=upto)break;k++}
-    const stable=r.words.slice(0,Math.min(k,r.words.length-1));
+    k=Math.min(k,r.words.length-1);
+    const stable=r.words.slice(0,k),judge=V.forced?stable.slice(1):stable;
     const bigSkip=r.skipped.length>0&&r.ratio<=0.35&&h.heard.length>=15;
-    const bad=stable.find(w=>w.notes.some(q=>q.severity==='jali'));
-    if(!bigSkip&&!bad)return;
-    const cut=upto;
-    console.log('مقاطعة أثناء القراءة:',bigSkip?'ترك':'لحن جلي',bad?bad.word:'');
-    T.v=tqVad();T.resync=true;T.run=true;
-    try{await tqBreath(T,{x,fs:V.forced,fe:false,res:false,upto:cut},h)}finally{T.run=false}
+    const badG=judge.filter(w=>w.notes.some(q=>q.severity==='jali')).map(w=>w.g);
+    // لا نقاطع على لحن جلي إلا إذا تأكد في تحليلين متتاليين
+    const sure=badG.filter(g=>T.flag&&T.flag.has(g));T.flag=new Set(badG);
+    if(!bigSkip&&!sure.length)return;
+    if(!stable.length)return;
+    const last=stable[stable.length-1],cutT=last.t?Math.max(0,last.t[1]-0.08):upto;
+    console.log('مقاطعة أثناء القراءة:',bigSkip?'ترك':'لحن جلي',sure.length?S.words[tqToS(T,sure[0])].d:'');
+    T.flag=null;
+    if(SET.onErr==='wait'){T.v=tqVad();T.resync=true}
+    else{const cf=Math.floor(cutT*50);V.buf=V.buf.slice(cf);V.forced=true;V.sp=V.buf.length;V.sil=0}
+    T.run=true;
+    try{await tqBreath(T,{x,fs:V.forced&&false,fe:false,res:false,upto:cutT+0.08},h)}finally{T.run=false}
     if(T.q.length)tqLoop(T);
   }catch(e){console.warn(e)}finally{T.pBusy=false}
 }
@@ -938,7 +945,7 @@ async function tqBreath(T,c,hPre){
     const prev=x.st;
     x.tn=notes.length?notes.map(n=>jMsgOf(n)):null;x.tr=notes.map(n=>n.rule);x.aud=ci>=0&&w.t?[ci,w.t[0],w.t[1]]:null;
     if(miss){x.st='om'}else if(jl){x.st='err'}else if(kh&&SET.tjKhafi){x.st='tj'}else{x.st=(prev==='err'||prev==='om'||x.att>0)?'fix':(x.hinted?'hint':'ok')}
-    if(c.fs&&w===r.words[0]&&!miss&&!jl)x.st=x.st==='tj'?'ok':x.st;
+    if(c.fs&&w===r.words[0]&&!miss&&(jl||kh)){x.st=x.att>0?'fix':'ok';x.tn=null}
     if(c.fe&&w===r.words[r.words.length-1]&&(jl||kh)&&!miss){x.st='ok';x.tn=null}
     if(!x.tn||(x.st==='ok'||x.st==='fix'||x.st==='hint'))continue;
     const A=S.ayahs[x.ai];
